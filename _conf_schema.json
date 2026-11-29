@@ -1,0 +1,57 @@
+{
+  "enable": {
+    "description": "好感度系统总开关。关掉之后不再记录好感、不再注入状态，但已有的数据不会丢",
+    "type": "bool",
+    "default": true
+  },
+  "init_affection": {
+    "description": "新用户的初始好感度。范围 0~100，默认 50 相当于「不认识但有好感」的起点",
+    "type": "int",
+    "default": 50
+  },
+  "max_gain": {
+    "description": "单次互动最多能加多少好感。调小会更耐玩，调大升温快",
+    "type": "float",
+    "default": 3.0
+  },
+  "history_show": {
+    "description": "往对话里注入几条最近的变动记录。条数越多越有连贯感，但也越占上下文",
+    "type": "int",
+    "default": 6
+  },
+  "proactive_enable": {
+    "description": "主动关怀总开关。打开后，主人久不说话时会主动发消息过来",
+    "type": "bool",
+    "default": true
+  },
+  "proactive_base_minutes": {
+    "description": "寂寞值为 0 时要等多少分钟才可能主动发。这是最「克制」的一端",
+    "type": "int",
+    "default": 180
+  },
+  "proactive_min_minutes": {
+    "description": "寂寞满 100 时最短等待多少分钟。这是最「黏人」的一端，不能大于上面那个值",
+    "type": "int",
+    "default": 35
+  },
+  "proactive_max_per_day": {
+    "description": "每天最多主动发几条。寂寞越高越接近这个上限，实际条数会按寂寞值收放",
+    "type": "int",
+    "default": 6
+  },
+  "proactive_quiet_hours": {
+    "description": "免打扰时段，格式 00:30-07:30。这段时间内一定不会主动发。留空则不设",
+    "type": "string",
+    "default": "00:30-07:30"
+  },
+  "proactive_use_llm": {
+    "description": "用当前模型现场写消息（更贴合人设，但要花 token）；关掉就只用内置台词，零成本",
+    "type": "bool",
+    "default": true
+  },
+  "proactive_tick_seconds": {
+    "description": "多久检查一次该不该主动发（秒，最少 30）。调小响应更及时，但空转也更多",
+    "type": "int",
+    "default": 120
+  }
+}

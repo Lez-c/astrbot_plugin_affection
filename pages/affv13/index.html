@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>人物卡片 · 好感度与心情</title>
+<style>
+:root{--bg:#0d1014;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.09);--text:#eaeef6;--muted:#8b94a7;--pink:#ff8fb1;--blue:#6ea8fe;--mint:#7ee0c8}
+*{box-sizing:border-box}
+body{margin:0;padding:20px clamp(14px,4vw,40px) 32px;background:var(--bg);color:var(--text);min-height:100vh;
+ font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+h1{margin:0;font-size:20px}
+.sub{color:var(--muted);font-size:12px;margin-top:4px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:12px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--text);padding:9px 15px;
+ border-radius:11px;font-size:13px;cursor:pointer;white-space:nowrap;flex:0 0 auto}
+.btns{display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto;margin-left:auto}
+.pmsg{flex:1 1 100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+.btn:hover{background:rgba(255,255,255,.12)}
+.btn.primary{border-color:rgba(255,143,177,.55);background:linear-gradient(135deg,rgba(255,143,177,.22),rgba(110,168,254,.18))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.label{color:var(--muted);font-size:13px}
+#aff{font-size:30px;font-weight:600}
+.bar{height:10px;background:rgba(255,255,255,.08);border-radius:999px;margin-top:12px;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,var(--blue),var(--pink));transition:width .4s}
+.hint{color:var(--muted);font-size:11.5px}
+.mood{font-size:22px;font-weight:600;color:var(--pink)}
+.dims{display:flex;flex-direction:column;gap:10px}
+.dim{display:flex;align-items:center;gap:10px}
+.dim .k{width:60px;color:var(--muted);font-size:12.5px}
+.dim .track{flex:1;height:8px;background:rgba(255,255,255,.07);border-radius:999px;overflow:hidden}
+.dim .track>i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),var(--blue));width:0}
+.dim .v{min-width:56px;text-align:right;font-size:12px}
+.dd{font-style:normal;font-size:11px;margin-left:5px}
+.dd.up{color:var(--mint)}
+.dd.dn{color:var(--pink)}
+.help{width:20px;height:20px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.06);
+ color:var(--muted);font-size:12px;cursor:pointer;display:grid;place-items:center;flex:0 0 auto}
+.help:hover{color:var(--text);border-color:rgba(255,143,177,.6)}
+.detail{margin:2px 0 8px 70px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.04);
+ border:1px solid var(--line);font-size:12px;line-height:1.6;color:#cfd6e4}
+.rt{margin-top:6px;color:#cfd6e4}
+.rt b{font-weight:600;margin-right:6px}
+.rt.up b{color:var(--mint)}
+.rt.dn b{color:var(--pink)}
+.wt{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.wr{display:flex;align-items:center;gap:8px}
+.wr .w{width:132px}
+.wr .pb{flex:1;height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+.wr .pb>i{display:block;height:100%;background:linear-gradient(90deg,var(--blue),var(--pink))}
+.wr .pv{width:42px;text-align:right;color:var(--muted)}
+.feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto}
+.feed li{font-size:12.8px;display:flex;gap:8px;color:#cfd6e4}
+.feed .t{color:var(--muted)}
+.feed .d{color:var(--mint)}
+.hidden{display:none!important}
+/* 高级调整 */
+.adjrow{margin:0 0 16px;padding:12px 13px;border:1px solid var(--line);border-radius:12px;
+ background:rgba(255,255,255,.035)}
+.adjhead{display:flex;align-items:center;justify-content:space-between;gap:10px;
+ font-size:12.5px;color:#dfe6f2;margin-bottom:9px}
+.adjhead b{font-size:13.5px;color:#ffd9e5;font-weight:600}
+.rng{-webkit-appearance:none;appearance:none;width:100%;height:5px;border-radius:99px;
+ background:linear-gradient(90deg,rgba(110,168,254,.75),rgba(255,143,177,.75));outline:none}
+.rng::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+ background:#fff;border:2px solid #ff8fb1;cursor:pointer}
+.rng::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:#fff;
+ border:2px solid #ff8fb1;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:7px}
+.chip{font-size:12px;color:#cfd6e4;border:1px solid var(--line);border-radius:99px;
+ padding:4px 11px;cursor:pointer;background:rgba(255,255,255,.04);user-select:none}
+.chip.on{border-color:rgba(255,143,177,.75);background:rgba(255,143,177,.18);color:#fff}
+.dimline{margin:9px 0}
+.dimline .dh{display:flex;justify-content:space-between;font-size:12px;color:#c8d1e0;margin-bottom:5px}
+.dimline .dh i{font-style:normal;color:#ffd9e5}
+.inp{background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:9px;
+ color:#eaf1ff;padding:6px 9px;font-size:13px;font-family:inherit;outline:none}
+.inp:focus{border-color:rgba(255,143,177,.55)}
+/* 浮层验证 */
+#gateMask{position:fixed;inset:0;background:rgba(4,6,10,.62);z-index:9998}
+#secretGate{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;
+ width:min(340px,calc(100vw - 44px));margin:0;background:#12161d;
+ border:1px solid rgba(255,143,177,.38);box-shadow:0 18px 60px rgba(0,0,0,.65)}
+.wishbox{font-size:14.5px;padding:13px 15px;border-radius:12px;
+ background:linear-gradient(135deg,rgba(255,143,177,.16),rgba(110,168,254,.12));
+ border:1px dashed rgba(255,143,177,.45);color:#ffd9e5}
+.foot{color:var(--muted);font-size:11.5px;text-align:center}
+
+/* 分区导航 */
+.sec{display:flex;align-items:center;gap:9px;margin:26px 0 10px;flex-wrap:wrap;scroll-margin-top:16px}
+.sec .no{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:11.5px;
+ background:linear-gradient(135deg,rgba(110,168,254,.35),rgba(255,143,177,.3));color:#eaf1ff;flex:0 0 auto}
+.sec h2{margin:0;font-size:14.5px;font-weight:600;letter-spacing:.4px}
+.sec .sdesc{color:var(--muted);font-size:11.5px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 4px}
+.nav a{font-size:12px;color:#cfd6e4;text-decoration:none;border:1px solid var(--line);
+ background:rgba(255,255,255,.05);border-radius:999px;padding:5px 11px}
+.nav a:hover{border-color:rgba(255,143,177,.6);color:#fff}
+/* 主动关怀 */
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin-top:4px}
+.kv>div{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+.kv .k{color:var(--muted);font-size:11.5px}
+.kv .v{font-size:15.5px;font-weight:600;margin-top:3px}
+.lastmsg{margin-top:12px;font-size:12.5px;color:#ffd9e5;background:rgba(255,143,177,.09);
+ border:1px dashed rgba(255,143,177,.35);border-radius:11px;padding:10px 12px}
+/* 模块清单 */
+.mod{display:flex;gap:11px;align-items:flex-start;padding:11px 0;border-bottom:1px dashed var(--line)}
+.mod:last-child{border-bottom:0}
+.mod .nm{font-size:13.5px;font-weight:600}
+.mod .ds{color:var(--muted);font-size:11.8px;line-height:1.55;margin-top:3px}
+.mod .st{font-size:11px;border-radius:999px;padding:2px 9px;border:1px solid var(--line);
+ white-space:nowrap;flex:0 0 auto;color:var(--muted)}
+.mod .st.on{color:var(--mint);border-color:rgba(126,224,200,.45)}
+.gtitle{color:var(--muted);font-size:11.5px;margin:14px 0 2px;letter-spacing:.6px}
+
+/* 人物卡片 */
+.person{padding:0;overflow:hidden;position:relative}
+.person::before{content:"";position:absolute;inset:0;height:120px;
+ background:linear-gradient(135deg,rgba(110,168,254,.22),rgba(255,143,177,.18),transparent 75%);pointer-events:none}
+.pf{display:flex;gap:20px;padding:20px;position:relative;align-items:center}
+.ava{position:relative;width:44%;max-width:230px;min-width:118px;aspect-ratio:1/1;flex:0 0 auto;
+ border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);cursor:pointer}
+.ava img{width:100%;height:100%;object-fit:cover;display:block}
+.ava .avaTip{position:absolute;left:0;right:0;bottom:0;padding:5px 0;text-align:center;font-size:11px;
+ color:#fff;background:rgba(0,0,0,.45);opacity:0;transition:opacity .2s}
+.ava:hover .avaTip{opacity:1}
+.info{flex:1;min-width:0}
+.nameRow{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pname{font-size:24px;font-weight:700;letter-spacing:.5px}
+.tag{font-size:11.5px;color:var(--mint);border:1px solid rgba(126,224,200,.4);border-radius:999px;padding:2px 9px}
+.prows{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px 18px}
+.prow{display:flex;gap:8px;font-size:13.5px;align-items:flex-start}
+.prow .k{color:var(--muted);font-size:12.5px;flex:0 0 60px;line-height:1.45}
+.prow .v{color:#eef3fb;line-height:1.45;white-space:normal;word-break:break-word}
+.prow.wide{grid-column:1/-1}
+.pnote{margin-top:10px;font-size:12px;color:var(--muted);border-left:2px solid rgba(255,143,177,.5);padding-left:9px}
+.editor{margin:0 18px 18px;padding:14px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.efield{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.efield .el{color:var(--muted);font-size:12.5px;flex:0 0 62px}
+.efield input,.efield select,.efield textarea{flex:1;min-width:0;background:rgba(0,0,0,.28);border:1px solid var(--line);
+ color:var(--text);border-radius:9px;padding:8px 10px;font-size:13px;font-family:inherit}
+.efield textarea{resize:vertical;min-height:52px}
+.eacts{display:flex;gap:9px;flex-wrap:wrap;margin-top:4px}
+.chk{display:flex;align-items:center;gap:7px;font-size:12.5px;color:#cfd6e4;cursor:pointer}
+.chk input{width:auto}
+@media (max-width:520px){
+  .prows{grid-template-columns:1fr}
+  .prow{justify-content:flex-start}
+  .ava{width:40%}
+  .pname{font-size:22px}
+}
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1 id="title">人物卡片</h1>
+      <div class="sub">人物资料 · 好感度 · 心情 · 七维情感 · 主动关怀</div>
+    </div>
+    <button class="btn" id="refresh">刷新</button>
+  </div>
+
+  <div class="nav">
+    <a href="#s1">① 人物档案</a>
+    <a href="#s2">② 情感总览</a>
+    <a href="#s3">③ 当前心愿</a>
+    <a href="#s4">④ 情感维度</a>
+    <a href="#s5">⑤ 主动关怀</a>
+    <a href="#s6">⑥ 变动记录</a>
+    <a href="#s7">⑦ 模块清单</a>
+  </div>
+
+  <div class="sec" id="s1"><span class="no">1</span><h2>人物档案</h2>
+    <span class="sdesc">头像 · 名字 · 身高 · 罩杯 · 性格 · 今日穿搭</span></div>
+
+  <div class="card person">
+    <div class="pf">
+      <div class="ava" id="avaWrap" title="点头像更换">
+        <img id="ava" alt="角色头像" />
+        <div class="avaTip">更换头像</div>
+        <input type="file" id="avaFile" accept="image/*" hidden />
+      </div>
+      <div class="info">
+        <div class="nameRow">
+          <span class="pname" id="pname">–</span>
+          <span class="tag" id="ptag">–</span>
+        </div>
+        <div class="prows">
+          <div class="prow"><span class="k">身高</span><span class="v" id="pheight">–</span></div>
+          <div class="prow"><span class="k">罩杯</span><span class="v" id="pcup">–</span></div>
+          <div class="prow wide"><span class="k">今日穿搭</span><span class="v" id="poutfit">–</span></div>
+        </div>
+        <div class="pnote" id="pnote"></div>
+      </div>
+    </div>
+    <div class="row" style="padding:0 18px 16px">
+      <span class="hint pmsg" id="pmsg">点头像可直接换图</span>
+      <span class="btns">
+        <button class="btn" id="presetBtn">按性格填充</button>
+        <button class="btn primary" id="pedit">编辑资料</button>
+      </span>
+    </div>
+
+    <div class="editor hidden" id="editor">
+      <div class="efield"><span class="el">名字</span><input id="i_name" maxlength="16" placeholder="角色名字" /></div>
+      <div class="efield"><span class="el">身高</span><input id="i_height" maxlength="12" placeholder="例如 158" /></div>
+      <div class="efield"><span class="el">罩杯</span><input id="i_cup" maxlength="8" placeholder="例如 B" /></div>
+      <div class="efield"><span class="el">性格</span><select id="i_personality"></select></div>
+      <div class="efield"><span class="el">穿搭</span>
+        <button class="btn primary" id="autoBtn" type="button">每日自动更换：已开启</button>
+      </div>
+      <div class="efield"><span class="el"></span><span class="hint" id="svrstate">服务端：–</span></div>
+      <div class="efield"><span class="el">今日穿搭</span><textarea id="i_outfit" maxlength="60" placeholder="今天穿什么"></textarea></div>
+      <div class="efield"><span class="el">头像</span>
+        <select id="i_target">
+          <option value="bot">鲸汐的 QQ 头像</option>
+          <option value="owner">我的 QQ 头像</option>
+          <option value="custom">自定义图片</option>
+        </select>
+      </div>
+      <div class="efield"><span class="el">图片地址</span><input id="i_avatar" placeholder="https://... 选了自定义才用得上" /></div>
+      <div class="eacts">
+        <button class="btn primary" id="saveBtn">保存</button>
+        <button class="btn" id="uploadBtn">上传图片</button>
+        <button class="btn" id="qqBtn">用鲸汐头像</button>
+        <button class="btn" id="resetBtn">恢复默认</button>
+        <button class="btn" id="cancelBtn">收起</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec" id="s2"><span class="no">2</span><h2>情感总览</h2>
+    <span class="sdesc">好感度与当前心情</span></div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="row"><span class="label">好感度</span><span id="aff">–</span></div>
+      <div class="bar"><i id="affbar"></i></div>
+      <div class="row" style="margin-top:10px"><span class="hint" id="affhint">–</span></div>
+    </div>
+    <div class="card">
+      <div class="row"><span class="label">当前心情</span><span class="mood" id="mood">–</span></div>
+      <div class="row" style="margin-top:10px"><span class="hint">随对话变化</span></div>
+    </div>
+  </div>
+
+  <div class="sec" id="s3"><span class="no">3</span><h2>当前心愿</h2>
+    <span class="sdesc">触发时好感翻倍</span></div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:12px">
+      <span class="label">当前心愿</span>
+      <span class="btns">
+        <button class="btn" id="wishEdit">自定义</button>
+        <button class="btn" id="wishNew">换一个</button>
+      </span>
+    </div>
+    <div class="wishbox" id="wish">–</div>
+    <div class="hint" id="wishMeta" style="margin-top:8px">–</div>
+    <div class="editor hidden" id="wishEditor" style="margin:12px 0 0">
+      <div class="efield"><span class="el">心愿</span><input id="w_label" maxlength="30" placeholder="例如：陪我吃一顿晚饭" /></div>
+      <div class="efield"><span class="el">关键词</span><input id="w_keys" maxlength="120" placeholder="可选，逗号分隔；留空就自动从心愿里取" /></div>
+      <div class="eacts"><button class="btn primary" id="wishSave">保存心愿</button><button class="btn" id="wishCancel">取消</button></div>
+    </div>
+  </div>
+
+  <div class="sec" id="s4"><span class="no">4</span><h2>情感维度</h2>
+    <span class="sdesc">七维 · 点问号看升降规则与用词概率</span></div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:12px"><span class="label">情感维度</span><span class="hint">点问号看升降规则与用词概率</span></div>
+    <div class="dims" id="dims"></div>
+  </div>
+
+  <div class="sec" id="s5"><span class="no">5</span><h2>主动关怀</h2>
+    <span class="sdesc">久不说话就主动找你 · 寂寞值决定等多久、多频繁</span></div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:12px">
+      <span class="label">寂寞驱动的主动消息</span>
+      <span class="btns">
+        <button class="btn" id="proBtn">开关</button>
+        <button class="btn primary" id="proNow">现在发一条试试</button>
+      </span>
+    </div>
+    <div class="kv">
+      <div><div class="k">寂寞值</div><div class="v" id="proLonely">–</div></div>
+      <div><div class="k">多久没说话了</div><div class="v" id="proIdle">–</div></div>
+      <div><div class="k">触发等待线</div><div class="v" id="proWait">–</div></div>
+      <div><div class="k">两条间隔下限</div><div class="v" id="proCool">–</div></div>
+      <div><div class="k">今日已发 / 上限</div><div class="v" id="proCount">–</div></div>
+      <div><div class="k">每次触发概率</div><div class="v" id="proChance">–</div></div>
+    </div>
+    <div class="hint" id="proMeta" style="margin-top:12px">–</div>
+    <div class="lastmsg hidden" id="proLast"></div>
+    <div class="lastmsg hidden" id="proPreviewBox"></div>
+
+    <div class="row" style="margin:16px 0 10px">
+      <span class="label" style="margin:0">自定义设置</span>
+      <span class="btns">
+        <button class="btn primary" id="proSave">保存</button>
+        <button class="btn" id="proPreview">预览一句</button>
+        <button class="btn" id="proReset">恢复默认</button>
+        <span class="hint" id="proTip"></span>
+      </span>
+    </div>
+
+    <div class="adjrow">
+      <div class="adjhead"><span>寂寞 0 时等多久才敢发</span><b id="vBase">–</b></div>
+      <input class="rng" id="setBase" type="range" min="10" max="1440" step="5" />
+    </div>
+    <div class="adjrow">
+      <div class="adjhead"><span>寂寞满 100 时等多久</span><b id="vMin">–</b></div>
+      <input class="rng" id="setMin" type="range" min="5" max="600" step="5" />
+    </div>
+    <div class="adjrow">
+      <div class="adjhead"><span>两条之间至少隔多久</span><b id="vCool">–</b></div>
+      <input class="rng" id="setCool" type="range" min="1" max="240" step="1" />
+    </div>
+    <div class="adjrow">
+      <div class="adjhead"><span>每天最多几条</span><b id="vCap">–</b></div>
+      <input class="rng" id="setCap" type="range" min="1" max="10" step="1" />
+    </div>
+    <div class="adjrow">
+      <div class="adjhead"><span>触发概率</span><b id="vChance">–</b></div>
+      <input class="rng" id="setChance" type="range" min="0" max="100" step="1" />
+    </div>
+    <div class="adjrow">
+      <div class="adjhead"><span>最多几个字</span><b id="vChars">–</b></div>
+      <input class="rng" id="setChars" type="range" min="10" max="60" step="1" />
+    </div>
+    <div class="adjrow">
+      <div class="adjhead"><span>多久检查一次</span><b id="vTick">–</b></div>
+      <input class="rng" id="setTick" type="range" min="30" max="900" step="30" />
+    </div>
+
+    <div class="kv" style="margin-top:4px">
+      <div><div class="k">免打扰时段</div><div class="v">
+        <input class="inp" id="setQuiet" type="text" placeholder="00:30-07:30" style="width:100%" /></div></div>
+      <div><div class="k">消息怎么来</div><div class="v">
+        <select class="inp" id="setUseLlm" style="width:100%">
+          <option value="1">模型现场写</option>
+          <option value="0">用我自己写的台词</option>
+        </select></div></div>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="adjhead"><span>附加提示词</span><span class="hint">会拼在提示词最后，写口头禅、称呼都行</span></div>
+      <textarea class="inp" id="setExtra" rows="2" style="width:100%;resize:vertical"></textarea>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="adjhead"><span>我自己的台词</span><span class="hint">一行一句，留空就用内置的</span></div>
+      <div class="kv">
+        <div><div class="k">寂寞低</div><div class="v"><textarea class="inp" id="setLinesLow" rows="2" style="width:100%;resize:vertical"></textarea></div></div>
+        <div><div class="k">寂寞中</div><div class="v"><textarea class="inp" id="setLinesMid" rows="2" style="width:100%;resize:vertical"></textarea></div></div>
+        <div><div class="k">寂寞高</div><div class="v"><textarea class="inp" id="setLinesHigh" rows="2" style="width:100%;resize:vertical"></textarea></div></div>
+      </div>
+      <div class="hint">台词里写 {name} 会换成角色名</div>
+    </div>
+  </div>
+
+  <div class="sec" id="s6"><span class="no">6</span><h2>变动记录</h2>
+    <span class="sdesc">好感、情绪、主动消息都在这里留痕</span></div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:12px"><span class="label">最近的变动</span><span class="hint" id="flag">–</span></div>
+    <ul class="feed" id="feed"></ul>
+  </div>
+
+  <div class="sec" id="s7"><span class="no">7</span><h2>模块清单</h2>
+    <span class="sdesc">这个插件里到底缝了哪些东西，一眼看全</span></div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom:6px"><span class="label">融合进来的模块</span><span class="hint" id="modCount">–</span></div>
+    <div id="modules"></div>
+  </div>
+
+  <div class="card hidden" id="secretPanel">
+    <div class="row" style="margin-bottom:12px">
+      <span class="label">高级调整</span>
+      <span class="btns"><button class="btn" id="secretClose">收起</button></span>
+    </div>
+
+    <div class="adjrow">
+      <div class="adjhead"><span>好感度</span><b id="vAff">–</b></div>
+      <input class="rng" id="setAff" type="range" min="0" max="100" step="1" />
+    </div>
+
+    <div class="adjrow">
+      <div class="adjhead"><span>心情</span><b id="vMood">–</b></div>
+      <div class="chips" id="moodChips"></div>
+    </div>
+
+    <div class="adjrow">
+      <div class="adjhead"><span>情感维度</span><span class="hint">拖一下就行，松手还有细调</span></div>
+      <div id="dimSliders"></div>
+    </div>
+
+    <div class="btns" style="margin-top:14px;flex-wrap:wrap">
+      <button class="btn primary" id="secretApply">应用全部</button>
+      <button class="btn" id="secretReload">还原为当前值</button>
+      <button class="btn" id="secretMax">全部拉满</button>
+      <button class="btn" id="secretLow">全部归零</button>
+      <span class="hint" id="secretMsg"></span>
+    </div>
+  </div>
+
+  <div class="hidden" id="gateMask"></div>
+  <div class="card hidden" id="secretGate">
+    <div class="row" style="margin-bottom:10px">
+      <span class="label">验证</span>
+      <span class="btns"><button class="btn" id="secretCancel">取消</button></span>
+    </div>
+    <div class="btns">
+      <input class="inp" id="secretCode" type="password" placeholder="" style="flex:1;min-width:120px" />
+      <button class="btn primary" id="secretOk">确定</button>
+      <span class="hint" id="secretErr"></span>
+    </div>
+  </div>
+
+  <div class="foot">这些数值只影响说话的语气，不会越过该有的界限 · v18 · 2026-11-28 · 高级调整改回滑条版：好感、心情九选一、七维全可拖</div>
+
+<script src="/api/plugin/page/bridge-sdk.js"></script>
+<script>
+const B = window.AstrBotPluginView || window.AstrBotPluginPage || {};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+let RULES = {}, WORDS = {}, PROFILE = null, PRESETS = {}, pendingAvatar = null, DELTAS = {};
+
+async function get(ep, p = {}) {
+  if (typeof B.apiGet !== "function") throw new Error("页面桥接未就绪");
+  return await B.apiGet(ep, p);
+}
+async function post(ep, body = {}) {
+  if (typeof B.apiPost !== "function") throw new Error("页面桥接未就绪");
+  return await B.apiPost(ep, body);
+}
+
+function fallbackAvatar(name) {
+  const ch = esc(String(name || "?").slice(0, 1));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6ea8fe"/><stop offset="1" stop-color="#ff8fb1"/></linearGradient></defs>
+    <rect width="240" height="240" fill="url(#g)" opacity="0.55"/>
+    <text x="120" y="150" font-size="96" text-anchor="middle" fill="#fff"
+      font-family="PingFang SC,Microsoft YaHei,sans-serif">${ch}</text></svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+function avatarSrc(av, name) {
+  if (av && av.value) return av.value;
+  return fallbackAvatar(name);
+}
+
+function renderCard(p) {
+  PROFILE = p;
+  PRESETS = p.presets || PRESETS;
+  const prof = p.profile || {};
+  $("pname").textContent = prof.name || "–";
+  $("ptag").textContent = prof.personality || "–";
+  $("pheight").textContent = prof.height || "–";
+  $("pcup").textContent = prof.cup || "–";
+  $("poutfit").textContent = prof.outfit || "–";
+  $("pnote").textContent = prof.note || "";
+  const av = prof.avatar || {};
+  const img = $("ava");
+  img.onerror = () => { img.onerror = null; img.src = fallbackAvatar(prof.name); };
+  img.src = avatarSrc(av, prof.name);
+  $("title").textContent = (prof.name || "人物") + " · 心情手账";
+  document.title = $("title").textContent;
+}
+
+const DRAFT_KEY = "affection_card_draft_v12";
+
+function saveDraft() {
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({
+      name: $("i_name").value,
+      height: $("i_height").value,
+      cup: $("i_cup").value,
+      personality: $("i_personality").value,
+      outfit: $("i_outfit").value,
+      avatarUrl: $("i_avatar").value,
+    }));
+  } catch (e) {}
+}
+
+function readDraft() {
+  try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (e) { return null; }
+}
+
+function clearDraft() {
+  try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+}
+
+function fillEditor() {
+  const prof = (PROFILE && PROFILE.profile) || {};
+  $("i_name").value = prof.name || "";
+  $("i_height").value = prof.height || "";
+  $("i_cup").value = prof.cup || "";
+  const sel = $("i_personality");
+  const list = Object.keys(PRESETS);
+  sel.innerHTML = list.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join("")
+    + (prof.personality && !list.includes(prof.personality)
+        ? `<option value="${esc(prof.personality)}">${esc(prof.personality)}</option>` : "");
+  sel.value = prof.personality || (list[0] || "");
+  $("i_outfit").value = prof.outfit || "";
+  const av = prof.avatar || {};
+  const custom = (av.kind === "upload" || av.kind === "url");
+  $("i_target").value = custom ? "custom" : (av.target === "owner" ? "owner" : "bot");
+  $("i_avatar").value = (av.kind === "url") ? av.value : "";
+
+  const draft = readDraft();
+  if (draft) {
+    if (draft.name != null) $("i_name").value = draft.name;
+    if (draft.height != null) $("i_height").value = draft.height;
+    if (draft.cup != null) $("i_cup").value = draft.cup;
+    if (draft.personality) {
+      if (![...sel.options].some(o => o.value === draft.personality)) {
+        sel.insertAdjacentHTML("beforeend", `<option value="${esc(draft.personality)}">${esc(draft.personality)}</option>`);
+      }
+      sel.value = draft.personality;
+    }
+    if (draft.outfit != null && !isAuto()) $("i_outfit").value = draft.outfit;
+    if (draft.avatarUrl != null) $("i_avatar").value = draft.avatarUrl;
+  }
+  paintAuto();
+}
+
+async function openEditor() {
+  $("editor").classList.remove("hidden");
+  $("pedit").textContent = "收起编辑";
+  try {
+    await loadProfile();
+    fillEditor();
+  } catch (e) {}
+}
+
+function closeEditor() {
+  $("editor").classList.add("hidden");
+  $("pedit").textContent = "编辑资料";
+}
+
+function toggleEditor() {
+  if ($("editor").classList.contains("hidden")) openEditor();
+  else closeEditor();
+}
+
+async function loadProfile() {
+  const d = await get("page/profile");
+  if (!d || d.ok === false) throw new Error((d && d.message) || "读取人物卡片失败");
+  renderCard(d);
+}
+
+function shrinkImage(file, max = 512, quality = 0.88) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error("读不到这个文件"));
+    fr.onload = () => {
+      const im = new Image();
+      im.onerror = () => reject(new Error("这不是能识别的图片"));
+      im.onload = () => {
+        const scale = Math.min(1, max / Math.max(im.width, im.height));
+        const w = Math.max(1, Math.round(im.width * scale));
+        const h = Math.max(1, Math.round(im.height * scale));
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        cv.getContext("2d").drawImage(im, 0, 0, w, h);
+        resolve(cv.toDataURL("image/jpeg", quality));
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+function isAuto() {
+  const p = (PROFILE && PROFILE.profile) || {};
+  return p.outfit_auto !== false;
+}
+
+function paintAuto() {
+  const on = isAuto();
+  const btn = $("autoBtn");
+  if (btn) {
+    btn.textContent = "每日自动更换：" + (on ? "已开启" : "已关闭");
+    btn.classList.toggle("primary", on);
+  }
+  const st = $("svrstate");
+  if (st) {
+    const p = (PROFILE && PROFILE.profile) || {};
+    st.textContent = "服务端：每日更换 " + (on ? "已开启" : "已关闭") + " · " + (p.outfit || "–");
+  }
+  const box = $("i_outfit");
+  box.disabled = on;
+  box.style.opacity = on ? ".55" : "1";
+  box.placeholder = on ? "已开启每日更换，这里手写的不会生效" : "今天穿什么";
+}
+
+async function saveProfile(extra = {}) {
+  const body = {
+    name: $("i_name").value.trim(),
+    height: $("i_height").value.trim(),
+    cup: $("i_cup").value.trim(),
+    personality: $("i_personality").value,
+  };
+  if (!isAuto()) body.outfit = $("i_outfit").value.trim();
+  const url = $("i_avatar").value.trim();
+  const target = $("i_target").value;
+  if (pendingAvatar) body.avatar = { kind: "upload", value: pendingAvatar };
+  else if (url && target === "custom") body.avatar = { kind: "url", value: url };
+  else if (target === "bot" || target === "owner") {
+    body.avatar_target = target;
+    body.avatar = { kind: "qq", value: "" };
+  }
+  Object.assign(body, extra);
+  const d = await post("page/profile/set", body);
+  if (!d || d.ok === false) throw new Error((d && d.message) || "保存失败");
+  pendingAvatar = null;
+  renderCard(d);
+  clearDraft();
+  fillEditor();
+  $("pmsg").textContent = "已经保存好了";
+}
+
+$("proBtn").addEventListener("click", async () => {
+  try {
+    const cur = await get("page/proactive");
+    const d = await post("page/proactive/set", { enable: !(cur && cur.enabled) });
+    if (!d || d.ok === false) throw new Error((d && d.message) || "切换失败");
+    await loadProactive();
+  } catch (e) { $("proMeta").textContent = "切换失败：" + (e.message || e); }
+});
+$("proNow").addEventListener("click", async () => {
+  try {
+    $("proMeta").textContent = "正在让鲸汐说一句…";
+    const d = await post("page/proactive/set", { send_now: true });
+    if (!d || d.ok === false) throw new Error((d && d.message) || "没发出去");
+    await loadProactive();
+    $("proMeta").textContent = "已经发到主人那儿了";
+  } catch (e) { $("proMeta").textContent = "没发出去：" + (e.message || e); }
+});
+
+$("proSave").addEventListener("click", async () => {
+  try {
+    $("proTip").textContent = "正在存…";
+    const d = await post("page/proactive/set", { config: collectProactiveCfg() });
+    if (!d || d.ok === false) throw new Error((d && d.message) || "没存上");
+    await loadProactive();
+    $("proTip").textContent = d.message || "存好了";
+  } catch (e) { $("proTip").textContent = "没存上：" + (e.message || e); }
+});
+
+$("proReset").addEventListener("click", async () => {
+  try {
+    const d = await post("page/proactive/set", { config_reset: true });
+    if (!d || d.ok === false) throw new Error((d && d.message) || "没恢复成");
+    await loadProactive();
+    $("proTip").textContent = d.message || "已经恢复默认";
+  } catch (e) { $("proTip").textContent = "没恢复成：" + (e.message || e); }
+});
+
+$("proPreview").addEventListener("click", async () => {
+  const box = $("proPreviewBox");
+  try {
+    $("proTip").textContent = "正在生成…";
+    const d = await post("page/proactive/set", { preview: true });
+    if (!d || d.ok === false) throw new Error((d && d.message) || "生成失败");
+    box.classList.remove("hidden");
+    box.textContent = "预览（寂寞 " + Math.round(d.lonely || 0) + "）：" + d.text;
+    $("proTip").textContent = "只是预览，没有发出去";
+  } catch (e) {
+    box.classList.add("hidden");
+    $("proTip").textContent = "生成失败：" + (e.message || e);
+  }
+});
+
+bindProactiveSliders();
+
+// 隐藏入口：连点心情标签 5 次
+let _taps = 0, _tapTimer = null;
+function openGate() {
+  $("gateMask").classList.remove("hidden");
+  $("secretGate").classList.remove("hidden");
+  $("secretCode").value = "";
+  $("secretErr").textContent = "";
+  setTimeout(() => { try { $("secretCode").focus(); } catch (e) {} }, 40);
+}
+
+function closeGate() {
+  $("gateMask").classList.add("hidden");
+  $("secretGate").classList.add("hidden");
+  $("secretCode").value = "";
+}
+
+function bindSecret() {
+  const m = $("mood");
+  if (!m) return;
+  const target = m.closest(".row") || m;
+  target.style.cursor = "pointer";
+  target.addEventListener("click", () => {
+    _taps += 1;
+    clearTimeout(_tapTimer);
+    _tapTimer = setTimeout(() => { _taps = 0; }, 2000);
+    if (_taps < 5) return;
+    _taps = 0;
+    openGate();
+  });
+}
+
+async function tryCode() {
+  const code = ($("secretCode").value || "").trim();
+  if (!code) { $("secretErr").textContent = "空的"; return; }
+  try {
+    const r = await post("page/cheat", { code: code });
+    if (!r || r.ok === false) { $("secretErr").textContent = "不对"; return; }
+    await post("page/toggle", { on: true });
+    closeGate();
+    $("secretPanel").classList.remove("hidden");
+    await load();
+    try { $("secretPanel").scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {}
+    $("secretMsg").textContent = "已进入高级调整";
+  } catch (e) { $("secretErr").textContent = "不通过"; }
+}
+
+$("secretOk").addEventListener("click", tryCode);
+$("secretCode").addEventListener("keydown", (e) => { if (e.key === "Enter") tryCode(); });
+$("secretCancel").addEventListener("click", closeGate);
+$("gateMask").addEventListener("click", closeGate);
+
+let _closeArmed = false;
+$("secretClose").addEventListener("click", async () => {
+  if (!_closeArmed) {
+    _closeArmed = true;
+    $("secretMsg").textContent = "再点一次「收起」就真的关掉";
+    setTimeout(() => { _closeArmed = false; $("secretMsg").textContent = ""; }, 3000);
+    return;
+  }
+  _closeArmed = false;
+  await post("page/toggle", { on: false });
+  $("secretPanel").classList.add("hidden");
+  $("secretMsg").textContent = "";
+  await load();
+});
+
+/* ---------- 高级调整 ---------- */
+const MOOD_OPTIONS = ["开心", "雀跃", "平静", "困倦", "忧郁", "不安", "害羞", "生气", "寂寞"];
+let _moodPick = "";
+
+function buildMoodChips(current) {
+  _moodPick = current || "";
+  const box = $("moodChips");
+  box.innerHTML = "";
+  MOOD_OPTIONS.forEach((m) => {
+    const c = document.createElement("span");
+    c.className = "chip" + (m === _moodPick ? " on" : "");
+    c.textContent = m;
+    c.addEventListener("click", () => {
+      _moodPick = m;
+      Array.from(box.children).forEach((x) => x.classList.toggle("on", x.textContent === m));
+      $("vMood").textContent = m;
+    });
+    box.appendChild(c);
+  });
+  $("vMood").textContent = _moodPick || "–";
+}
+
+function buildDimSliders(dims) {
+  const box = $("dimSliders");
+  box.innerHTML = "";
+  Object.keys(dims || {}).forEach((k) => {
+    const v = Number(dims[k] || 0);
+    const line = document.createElement("div");
+    line.className = "dimline";
+    line.innerHTML = `<div class="dh"><span>${esc(k)}</span><i>${Math.round(v)}</i></div>
+      <input class="rng" type="range" min="0" max="100" step="1" value="${Math.round(v)}" data-dim="${esc(k)}" />`;
+    const rng = line.querySelector("input");
+    const num = line.querySelector("i");
+    rng.addEventListener("input", () => { num.textContent = rng.value; });
+    box.appendChild(line);
+  });
+}
+
+async function fillSecret() {
+  try {
+    const d = await get("page/stats");
+    if (!d || d.ok === false) return;
+    const aff = Math.round(Number(d.affection || 0));
+    $("setAff").value = aff;
+    $("vAff").textContent = aff;
+    buildMoodChips(d.mood || "");
+    buildDimSliders(d.dims || {});
+  } catch (e) { $("secretMsg").textContent = "读取失败：" + (e.message || e); }
+}
+
+$("setAff").addEventListener("input", () => { $("vAff").textContent = $("setAff").value; });
+
+$("secretReload").addEventListener("click", async () => { await fillSecret(); $("secretMsg").textContent = "已还原为当前值"; });
+$("secretMax").addEventListener("click", () => {
+  $("setAff").value = 100; $("vAff").textContent = "100";
+  document.querySelectorAll("#dimSliders input[data-dim]").forEach((r) => {
+    r.value = 100; r.parentElement.querySelector("i").textContent = "100";
+  });
+  $("secretMsg").textContent = "都拉到顶了，点应用才生效";
+});
+$("secretLow").addEventListener("click", () => {
+  $("setAff").value = 0; $("vAff").textContent = "0";
+  document.querySelectorAll("#dimSliders input[data-dim]").forEach((r) => {
+    r.value = 0; r.parentElement.querySelector("i").textContent = "0";
+  });
+  $("secretMsg").textContent = "都归零了，点应用才生效";
+});
+
+$("secretApply").addEventListener("click", async () => {
+  try {
+    const dims = {};
+    document.querySelectorAll("#dimSliders input[data-dim]").forEach((r) => {
+      dims[r.dataset.dim] = Number(r.value);
+    });
+    const body = { affection: Number($("setAff").value), dims: dims };
+    const r = await post("page/set", body);
+    if (!r || r.ok === false) throw new Error((r && r.message) || "没改成");
+    if (_moodPick) {
+      const r2 = await post("page/mood", { mood: _moodPick });
+      if (!r2 || r2.ok === false) throw new Error((r2 && r2.message) || "心情没改成");
+    }
+    $("secretMsg").textContent = "改好了";
+    await load();
+  } catch (e) { $("secretMsg").textContent = "没改成：" + (e.message || e); }
+});
+
+async function pickAvatar(file) {
+  if (!file) return;
+  try {
+    $("pmsg").textContent = "正在处理图片…";
+    pendingAvatar = await shrinkImage(file);
+    const img = $("ava");
+    img.onerror = null;
+    img.src = pendingAvatar;
+    $("pmsg").textContent = "点「保存」才会写进去";
+    openEditor();
+  } catch (e) {
+    $("pmsg").textContent = "换图失败：" + (e.message || e);
+  }
+}
+
+let deltasRef = {};
+
+function renderDims(dims, deltas) {
+  deltasRef = deltas || deltasRef || {};
+  const box = $("dims");
+  box.innerHTML = "";
+  Object.keys(dims).forEach((k) => {
+    const v = Number(dims[k] || 0);
+    const row = document.createElement("div");
+    row.className = "dim";
+    const dd = deltasRef[k];
+    const dTxt = dd ? `<i class="dd ${dd.d >= 0 ? "up" : "dn"}">${dd.d > 0 ? "+" : ""}${dd.d}</i>` : "";
+    row.innerHTML = `<span class="k">${esc(k)}</span>
+      <span class="track"><i style="width:${Math.min(100, v)}%"></i></span>
+      <span class="v">${Math.round(v)}${dTxt}</span>`;
+
+    const help = document.createElement("button");
+    help.className = "help";
+    help.textContent = "?";
+    row.appendChild(help);
+
+    const detail = document.createElement("div");
+    detail.className = "detail hidden";
+    const list = WORDS[k] || [];
+    const r = RULES[k];
+    let ruleHtml;
+    if (!r) {
+      ruleHtml = `<div>这一项还没有说明</div>`;
+    } else if (typeof r === "string") {
+      ruleHtml = `<div>${esc(r)}</div>`;
+    } else {
+      ruleHtml = `<div>${esc(r.desc || "这一项还没有说明")}</div>`;
+      if (r.up) ruleHtml += `<div class="rt up"><b>上升</b>${esc(r.up)}</div>`;
+      if (r.down) ruleHtml += `<div class="rt dn"><b>下降</b>${esc(r.down)}</div>`;
+      if (r.decay) ruleHtml += `<div class="rt dn"><b>闲置</b>${esc(r.decay)}</div>`;
+    }
+    detail.innerHTML =
+      ruleHtml +
+      (list.length
+        ? `<div class="wt">` + list.map((it) =>
+            `<div class="wr"><span class="w">「${esc(it.w)}」</span>
+             <span class="pb"><i style="width:${Math.min(100, it.p)}%"></i></span>
+             <span class="pv">${it.p}%</span></div>`).join("") + `</div>`
+        : "");
+
+    help.addEventListener("click", () => detail.classList.toggle("hidden"));
+    box.appendChild(row);
+    box.appendChild(detail);
+  });
+}
+
+function renderFeed(items) {
+  const ul = $("feed");
+  ul.innerHTML = "";
+  if (!items || !items.length) {
+    ul.innerHTML = '<li>还没有记录</li>';
+    return;
+  }
+  items.forEach((it) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="t">${esc(it.time)}</span><span>${esc(it.note)}</span>
+      <span class="d">${it.delta > 0 ? "+" : ""}${it.delta}</span>`;
+    ul.appendChild(li);
+  });
+}
+
+function fmtMin(m) {
+  const v = Number(m || 0);
+  if (v >= 60) {
+    const h = v / 60;
+    return (h >= 10 ? h.toFixed(0) : h.toFixed(1)) + " 小时";
+  }
+  return Math.round(v) + " 分";
+}
+
+let _proCfg = null;
+
+function fmtMinText(v) {
+  const m = Number(v || 0);
+  if (m < 60) return m + " 分钟";
+  const h = m / 60;
+  return (h >= 10 ? h.toFixed(1) : h.toFixed(1)) + " 小时";
+}
+
+function fillProactiveCfg(cfg) {
+  if (!cfg) return;
+  _proCfg = cfg;
+  $("setBase").value = cfg.base_minutes;
+  $("vBase").textContent = fmtMinText(cfg.base_minutes);
+  $("setMin").value = cfg.min_minutes;
+  $("vMin").textContent = fmtMinText(cfg.min_minutes);
+  $("setCool").value = cfg.cooldown_base;
+  $("vCool").textContent = fmtMinText(cfg.cooldown_base);
+  $("setCap").value = cfg.max_per_day;
+  $("vCap").textContent = cfg.max_per_day + " 条";
+  $("setChance").value = Math.round((cfg.chance_max || 0) * 100);
+  $("vChance").textContent = "最高 " + Math.round((cfg.chance_max || 0) * 100) + "%";
+  $("setChars").value = cfg.llm_max_chars;
+  $("vChars").textContent = cfg.llm_max_chars + " 字";
+  $("setTick").value = cfg.tick_seconds;
+  $("vTick").textContent = cfg.tick_seconds + " 秒";
+  $("setQuiet").value = cfg.quiet_hours || "";
+  $("setUseLlm").value = cfg.use_llm ? "1" : "0";
+  $("setExtra").value = cfg.prompt_extra || "";
+  $("setLinesLow").value = cfg.lines_low || "";
+  $("setLinesMid").value = cfg.lines_mid || "";
+  $("setLinesHigh").value = cfg.lines_high || "";
+}
+
+function collectProactiveCfg() {
+  return {
+    base_minutes: Number($("setBase").value),
+    min_minutes: Number($("setMin").value),
+    cooldown_base: Number($("setCool").value),
+    cooldown_floor: Math.min(20, Number($("setCool").value)),
+    max_per_day: Number($("setCap").value),
+    chance_max: Number($("setChance").value) / 100,
+    chance_base: Math.min(0.35, Number($("setChance").value) / 100),
+    llm_max_chars: Number($("setChars").value),
+    tick_seconds: Number($("setTick").value),
+    quiet_hours: $("setQuiet").value.trim(),
+    use_llm: $("setUseLlm").value === "1",
+    prompt_extra: $("setExtra").value.trim(),
+    lines_low: $("setLinesLow").value.trim(),
+    lines_mid: $("setLinesMid").value.trim(),
+    lines_high: $("setLinesHigh").value.trim(),
+  };
+}
+
+function bindProactiveSliders() {
+  const pairs = [
+    ["setBase", "vBase", (v) => fmtMinText(v)],
+    ["setMin", "vMin", (v) => fmtMinText(v)],
+    ["setCool", "vCool", (v) => fmtMinText(v)],
+    ["setCap", "vCap", (v) => v + " 条"],
+    ["setChance", "vChance", (v) => "最高 " + v + "%"],
+    ["setChars", "vChars", (v) => v + " 字"],
+    ["setTick", "vTick", (v) => v + " 秒"],
+  ];
+  pairs.forEach(([src, dst, fmt]) => {
+    const el = $(src);
+    if (!el) return;
+    el.addEventListener("input", () => { $(dst).textContent = fmt(el.value); });
+  });
+}
+
+async function loadProactive() {
+  const d = await get("page/proactive");
+  if (!d || d.ok === false) throw new Error((d && d.message) || "读取主动关怀失败");
+  const plan = d.plan || {};
+  $("proLonely").textContent = Math.round(plan.lonely || 0) + " / 100";
+  $("proIdle").textContent = fmtMin(d.idle_min);
+  $("proWait").textContent = fmtMin(plan.wait_min);
+  $("proCool").textContent = fmtMin(plan.cooldown_min);
+  $("proCount").textContent = (d.count || 0) + " / " + (plan.day_cap || 0);
+  $("proChance").textContent = Math.round((plan.chance || 0) * 100) + "%";
+  const btn = $("proBtn");
+  btn.textContent = d.enabled ? "主动关怀：开" : "主动关怀：关";
+  btn.classList.toggle("primary", !!d.enabled);
+  const bits = [];
+  bits.push(d.use_llm ? "消息由模型现写" : "用我自己写的台词");
+  if (d.quiet) bits.push("免打扰 " + d.quiet + (d.in_quiet ? "（现在正处于免打扰）" : ""));
+  bits.push("每 " + (d.tick || 120) + " 秒看一次");
+  if (!d.has_session) bits.push("还没记住主人的会话，等主人先说一句话");
+  $("proMeta").textContent = bits.join(" · ");
+  if (d.config) fillProactiveCfg(d.config);
+  const box = $("proLast");
+  if (d.last_text) {
+    box.classList.remove("hidden");
+    box.textContent = "上次主动发的（" + (d.last_at || "–") + "）：" + d.last_text;
+  } else {
+    box.classList.add("hidden");
+  }
+}
+
+async function loadModules() {
+  const d = await get("page/modules");
+  if (!d || d.ok === false) throw new Error((d && d.message) || "读取模块清单失败");
+  const box = $("modules");
+  box.innerHTML = "";
+  $("modCount").textContent = "共 " + (d.total || 0) + " 个模块";
+  (d.groups || []).forEach((g) => {
+    const t = document.createElement("div");
+    t.className = "gtitle";
+    t.textContent = g.name;
+    box.appendChild(t);
+    (g.items || []).forEach((it) => {
+      const row = document.createElement("div");
+      row.className = "mod";
+      row.innerHTML = `<div style="flex:1;min-width:0">
+          <div class="nm">${esc(it.name)}</div>
+          <div class="ds">${esc(it.desc)}</div>
+        </div>
+        <span class="st ${it.on ? "on" : "off"}">${esc(it.status)}</span>`;
+      box.appendChild(row);
+    });
+  });
+}
+
+async function load() {
+  try {
+    const d = await get("page/stats");
+    if (!d || d.ok === false) throw new Error((d && d.message) || "读取失败");
+    $("aff").textContent = Math.round(d.affection) + " / 100";
+    $("affbar").style.width = Math.min(100, d.affection) + "%";
+    $("affhint").textContent =
+      d.affection >= 95 ? "已经满得装不下了" :
+      d.affection >= 80 ? "再怎么闹也不会掉太多" :
+      d.affection >= 50 ? "相处得还不错" : "还在慢慢熟悉";
+    $("mood").textContent = d.mood;
+    $("wish").textContent = d.wish || "–";
+    $("flag").textContent = "";
+    RULES = d.dim_rules || {};
+    WORDS = d.word_probs || {};
+    DELTAS = d.dim_deltas || {};
+    renderDims(d.dims || {}, DELTAS);
+    $("wishMeta").textContent = d.wish_custom
+      ? "自定义心愿 · 触发后好感翻倍"
+      : "系统心愿 · 完成它，好感翻倍";
+    renderFeed(d.history || []);
+    try { await loadProactive(); } catch (e) { $("proMeta").textContent = "主动关怀读取失败：" + (e.message || e); }
+    try { await loadModules(); } catch (e) { $("modCount").textContent = "模块读取失败：" + (e.message || e); }
+    if (d.unlocked && $("secretPanel").classList.contains("hidden") === true && d.cheat) {
+      $("secretPanel").classList.remove("hidden");
+    }
+    if (!$("secretPanel").classList.contains("hidden")) await fillSecret();
+  } catch (e) {
+    $("affhint").textContent = "读取失败：" + (e && e.message ? e.message : e);
+  }
+}
+
+$("wishEdit").addEventListener("click", () => $("wishEditor").classList.toggle("hidden"));
+$("wishCancel").addEventListener("click", () => $("wishEditor").classList.add("hidden"));
+$("wishSave").addEventListener("click", async () => {
+  const label = $("w_label").value.trim();
+  if (!label) { $("wishMeta").textContent = "心愿不能为空"; return; }
+  try {
+    const d = await post("page/wish/set", { label, keys: $("w_keys").value.trim() });
+    if (!d || d.ok === false) throw new Error((d && d.message) || "保存失败");
+    $("wishEditor").classList.add("hidden");
+    $("w_keys").value = "";
+    await load();
+  } catch (e) { $("wishMeta").textContent = "保存失败：" + (e.message || e); }
+});
+$("wishNew").addEventListener("click", async () => {
+  try {
+    const d = await post("page/wish/clear", {});
+    if (d && d.ok === false) throw new Error("换不了");
+    await load();
+  } catch (e) { $("wishMeta").textContent = "换心愿失败：" + (e.message || e); }
+});
+
+$("refresh").addEventListener("click", async () => {
+  await load();
+  try {
+    const d = await post("page/profile/refresh");
+    if (d && d.ok !== false) { renderCard(d); fillEditor(); }
+  } catch (e) {}
+});
+$("pedit").addEventListener("click", toggleEditor);
+$("cancelBtn").addEventListener("click", closeEditor);
+$("avaWrap").addEventListener("click", () => $("avaFile").click());
+$("uploadBtn").addEventListener("click", () => $("avaFile").click());
+$("avaFile").addEventListener("change", (e) => pickAvatar(e.target.files && e.target.files[0]));
+$("autoBtn").addEventListener("click", async () => {
+  $("pmsg").textContent = "正在保存…";
+  try {
+    const fresh = await get("page/profile");
+    if (fresh && fresh.ok !== false) PROFILE = fresh;
+    const next = !isAuto();
+    const d = await post("page/profile/set", { outfit_auto: next });
+    if (!d || d.ok === false) throw new Error((d && d.message) || "保存失败");
+    PROFILE = d;
+    if (d.profile) {
+      $("poutfit").textContent = d.profile.outfit || "–";
+      if (!next) $("i_outfit").value = d.profile.outfit || "";
+    }
+    paintAuto();
+    $("pmsg").textContent = next ? "已开启每日更换（已写入服务端）" : "已改为手写穿搭（已写入服务端）";
+  } catch (e) {
+    $("pmsg").textContent = "没存上：" + (e.message || e);
+    paintAuto();
+  }
+});
+["i_name", "i_height", "i_cup", "i_personality", "i_outfit", "i_target", "i_avatar"]
+  .forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("input", saveDraft);
+    el.addEventListener("change", saveDraft);
+  });
+$("presetBtn").addEventListener("click", async () => {
+  const key = $("i_personality").value || Object.keys(PRESETS)[0];
+  const p = PRESETS[key];
+  if (!p) return;
+  $("i_height").value = p.height || "";
+  $("i_cup").value = p.cup || "";
+  $("i_outfit").value = p.outfit || "";
+  saveDraft();
+  paintAuto();
+  openEditor();
+  $("pmsg").textContent = isAuto()
+    ? `已按「${key}」填好；每日更换开着时穿搭按日期自动选，想用这套就先点上面的按钮关掉`
+    : `已按「${key}」填好，记得点保存`;
+});
+$("saveBtn").addEventListener("click", async () => {
+  try { $("pmsg").textContent = "正在保存…"; await saveProfile(); }
+  catch (e) { $("pmsg").textContent = "保存失败：" + (e.message || e); }
+});
+$("qqBtn").addEventListener("click", async () => {
+  try {
+    const d = await post("page/profile/set", { avatar_target: "bot", avatar: { kind: "qq", value: "" } });
+    if (!d || d.ok === false) throw new Error((d && d.message) || "切换失败");
+    pendingAvatar = null;
+    $("i_avatar").value = "";
+    $("i_target").value = "bot";
+    renderCard(d); fillEditor();
+    $("pmsg").textContent = "已切回鲸汐的头像";
+  } catch (e) { $("pmsg").textContent = "切换失败：" + (e.message || e); }
+});
+$("resetBtn").addEventListener("click", async () => {
+  try {
+    const d = await post("page/profile/set", { reset: true });
+    if (!d || d.ok === false) throw new Error((d && d.message) || "恢复失败");
+    pendingAvatar = null;
+    renderCard(d); clearDraft(); fillEditor();
+    $("pmsg").textContent = "已恢复默认";
+  } catch (e) { $("pmsg").textContent = "恢复失败：" + (e.message || e); }
+});
+
+load();
+bindSecret();
+loadProfile().then(fillEditor).catch(e => { $("pmsg").textContent = "人物卡片读取失败：" + (e.message || e); });
+</script>
+</body>
+</html>
