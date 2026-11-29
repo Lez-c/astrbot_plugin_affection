@@ -71,7 +71,7 @@ desc: |
   想让机器人有点「人味」而不是纯工具的人。装完可以直接用默认值，也可以把人格设定喂给它，让它自己学会该怎么说话。
 version: "1.4.0"
 author: "鲸汐"
-repo: https://github.com/YOUR_NAME/astrbot_plugin_affection
+repo: https://github.com/Lez-c/astrbot_plugin_affection
 astrbot_version: ">=4.9.2"
 support_platforms:
   - aiocqhttp
@@ -88,4 +88,4 @@ tags:
   - 人物卡片
   - 面板
   - 拟人
-social_link: https://github.com/YOUR_NAME
+social_link: https://github.com/Lez-c
