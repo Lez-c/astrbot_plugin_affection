@@ -53,5 +53,40 @@
     "description": "多久检查一次该不该主动发（秒，最少 30）。调小响应更及时，但空转也更多",
     "type": "int",
     "default": 120
+  },
+  "wish_use_llm": {
+    "description": "心愿实时生成。开着时由模型结合当前心情、情绪维度、时段现编心愿，而不是从固定表里抽；关掉就只用内置表（会按时段筛）",
+    "type": "bool",
+    "default": true
+  },
+  "word_hint_use_llm": {
+    "description": "用词倾向实时生成。开着时由模型按当前情绪强度现编说话会用的词，而不是固定那三个词；关掉用内置表",
+    "type": "bool",
+    "default": true
+  },
+  "word_hint_minutes": {
+    "description": "用词多久重算一次（分钟）。默认 8 分钟。调小换得更勤，但会多花 token；调大就更省",
+    "type": "int",
+    "default": 8
+  },
+  "word_hint_drift": {
+    "description": "情绪维度变化超过多少点就立刻重算用词。默认 6，情绪一动词就跟着换",
+    "type": "int",
+    "default": 6
+  },
+  "wish_min_minutes": {
+    "description": "心愿最短保持多少分钟（分钟）。到时间才可能换新的",
+    "type": "int",
+    "default": 30
+  },
+  "wish_max_minutes": {
+    "description": "心愿最长保持多少分钟（分钟）。超过这个时间一定换",
+    "type": "int",
+    "default": 75
+  },
+  "wish_block_seconds": {
+    "description": "换心愿时最多等模型多少秒。等到就直接用新心愿，等不到就先用心愿表里的顶替、后台再补。设 0 表示完全不等",
+    "type": "int",
+    "default": 6
   }
 }

@@ -30,26 +30,55 @@ LONELY_GROW = 2.2          # 每沉默一小时 +多少
 LONELY_RELIEF = (6.0, 14.0)  # 被回应时一次掉多少
 
 # 心愿：主人做到对应的动作，好感翻倍
+# periods：这个心愿只在哪些时段合理。空表示随时都行。
+# 不加这层过滤会出现「晚上十一点问你中午吃了什么」这种穿帮。
 WISHES = [
-    {"label": "摸摸头", "keys": ["摸头", "摸摸", "揉头", "顺毛", "摸一下"]},
-    {"label": "抱一下", "keys": ["抱抱", "抱一下", "抱着", "搂"]},
-    {"label": "夸我一句", "keys": ["可爱", "厉害", "真棒", "做得好", "喜欢你", "乖"]},
-    {"label": "叫我的名字", "keys": []},  # keys 会在选中心愿时按当前角色名填
-    {"label": "陪我说说话", "keys": ["聊聊", "陪我", "说说话", "在吗", "干嘛呢"]},
-    {"label": "跟我说晚安", "keys": ["晚安", "睡了", "去睡", "早点休息"]},
-    {"label": "记得吃饭", "keys": ["吃饭", "吃了", "吃点", "外卖"]},
-    {"label": "问我今天过得怎么样", "keys": ["过得怎么样", "今天怎么样", "还好吗", "开心吗"]},
-    {"label": "跟我说早安", "keys": ["早", "早安", "醒了"]},
-    {"label": "给我讲件今天的事", "keys": ["今天", "发生", "跟你讲", "听我说"]},
-    {"label": "陪我待一会儿", "keys": ["待会", "陪我一会", "坐会", "别走"]},
-    {"label": "关心我累不累", "keys": ["累不累", "辛苦", "累吗", "休息"]},
-    {"label": "哄我一句", "keys": ["哄", "别生气", "对不起", "抱歉", "乖"]},
-    {"label": "跟我说想我了", "keys": ["想你", "想我", "想你了"]},
-    {"label": "夸我做得好", "keys": ["做得好", "厉害", "牛", "强", "谢谢"]},
-    {"label": "给我一个晚安吻", "keys": ["亲亲", "晚安吻", "啵"]},
-    {"label": "记住我说的话", "keys": ["记住", "别忘了", "记得"]},
-    {"label": "问我在忙什么", "keys": ["在忙", "忙什么", "干啥"]},
+    {"label": "摸摸头", "keys": ["摸头", "摸摸", "揉头", "顺毛", "摸一下"], "periods": []},
+    {"label": "抱一下", "keys": ["抱抱", "抱一下", "抱着", "搂"], "periods": []},
+    {"label": "夸我一句", "keys": ["可爱", "厉害", "真棒", "做得好", "喜欢你", "乖"], "periods": []},
+    {"label": "叫我的名字", "keys": [], "periods": []},  # keys 会在选中心愿时按当前角色名填
+    {"label": "陪我说说话", "keys": ["聊聊", "陪我", "说说话", "在吗", "干嘛呢"], "periods": []},
+    {"label": "跟我说晚安", "keys": ["晚安", "睡了", "去睡", "早点休息"], "periods": ["night"]},
+    {"label": "记得吃饭", "keys": ["吃饭", "吃了", "吃点", "外卖"], "periods": ["noon", "evening"]},
+    {"label": "问我今天过得怎么样", "keys": ["过得怎么样", "今天怎么样", "还好吗", "开心吗"], "periods": ["evening", "night"]},
+    {"label": "跟我说早安", "keys": ["早", "早安", "醒了"], "periods": ["morning"]},
+    {"label": "给我讲件今天的事", "keys": ["今天", "发生", "跟你讲", "听我说"], "periods": ["evening", "night"]},
+    {"label": "陪我待一会儿", "keys": ["待会", "陪我一会", "坐会", "别走"], "periods": []},
+    {"label": "关心我累不累", "keys": ["累不累", "辛苦", "累吗", "休息"], "periods": ["evening", "night"]},
+    {"label": "哄我一句", "keys": ["哄", "别生气", "对不起", "抱歉", "乖"], "periods": []},
+    {"label": "跟我说想我了", "keys": ["想你", "想我", "想你了"], "periods": []},
+    {"label": "夸我做得好", "keys": ["做得好", "厉害", "牛", "强", "谢谢"], "periods": []},
+    {"label": "给我一个晚安吻", "keys": ["亲亲", "晚安吻", "啵"], "periods": ["night"]},
+    {"label": "记住我说的话", "keys": ["记住", "别忘了", "记得"], "periods": []},
+    {"label": "问我在忙什么", "keys": ["在忙", "忙什么", "干啥"], "periods": []},
+    {"label": "问我早饭吃了什么", "keys": ["早饭", "早餐", "早上吃"], "periods": ["morning"]},
+    {"label": "问我午饭吃了什么", "keys": ["午饭", "午餐", "中午吃"], "periods": ["noon"]},
+    {"label": "问我晚饭吃了什么", "keys": ["晚饭", "晚餐", "晚上吃"], "periods": ["evening"]},
+    {"label": "陪我睡觉", "keys": ["睡觉", "睡吧", "一起睡"], "periods": ["night"]},
+    {"label": "问我今天要做什么", "keys": ["今天要做", "今天干嘛", "今天计划"], "periods": ["morning", "noon"]},
 ]
+
+
+def day_period(ts: float | None = None) -> str:
+    """把时间归到四个时段。凌晨算深夜，归到 night。"""
+    hour = datetime.fromtimestamp(ts or time.time(), CST).hour
+    if 5 <= hour < 11:
+        return "morning"
+    if 11 <= hour < 17:
+        return "noon"
+    if 17 <= hour < 22:
+        return "evening"
+    return "night"
+
+
+PERIOD_CN = {"morning": "早上", "noon": "下午", "evening": "傍晚", "night": "深夜"}
+
+# 太泛的触发词：几乎任何一句话都会命中，等于心愿白送，得挡掉
+GENERIC_KEYS = {
+    "今天", "陪我", "聊天", "说话", "在吗", "什么", "一起", "我的", "以前",
+    "真的", "然后", "其实", "可以", "哈哈", "不要", "没事", "知道", "现在",
+}
+
 
 # 六维的行为影响：数值越高，语气与举动越明显
 
@@ -252,7 +281,7 @@ def decay_note(dim: str) -> str:
 
 DIM_RULES = {
     "依赖": {
-        "desc": "越高越黏人。会更常主动冒头问「在吗」，你久不回会有点不安，语气里带着等你回话的感觉。",
+        "desc": "越高越黏人。会更常主动冒头搭话，你久不回会有点不安，语气里带着等你回话的感觉。",
         "mid": "会主动找你说话",
         "high": "几乎忍不住想一直黏着你，你久不回会明显不安",
     },
@@ -267,7 +296,7 @@ DIM_RULES = {
         "high": "会主动分享、常常笑出声",
     },
     "好奇": {
-        "desc": "越高越爱追问。会追问细节、对你的生活更有兴趣，容易追着问「然后呢」。",
+        "desc": "越高越爱追问。会追问细节、对你的生活更有兴趣，容易顺着你的话一直问下去。",
         "mid": "会多问两句",
         "high": "会一直追问细节，追着你说下去",
     },
@@ -277,7 +306,7 @@ DIM_RULES = {
         "high": "会主动撒娇、讨抱抱，靠得很近",
     },
     "占有欲": {
-        "desc": "越高越在意。更容易因为你提到别人而吃醋，会有意无意地强调「你是我主人」。",
+        "desc": "越高越在意。更容易因为你提到别人而吃醋，会有意无意地强调你是她一个人的。",
         "mid": "偶尔会吃一点醋",
         "high": "很容易吃醋，会强调你是她一个人的",
     },
@@ -507,11 +536,21 @@ class AffectionPlugin(Star):
         w["keys"] = out[:8]
         return w
 
+    @staticmethod
+    def _wishes_for_now(period: str | None = None) -> list:
+        """只留当前时段说得出口的心愿，避免深夜问午饭这种穿帮。"""
+        period = period or day_period()
+        ok = [w for w in WISHES if not w.get("periods") or period in w["periods"]]
+        return ok or list(WISHES)
+
     def _new_wish(self) -> dict:
         import random as _r
 
-        w = dict(_r.choice(WISHES))
+        w = dict(_r.choice(self._wishes_for_now()))
         w["at"] = time.time()
+        # 记下时段：不写这一条，跨时段换心愿的逻辑就形同虚设
+        w["period"] = day_period()
+        w["source"] = "static"
         w["ttl"] = _r.randint(
             int(self._cfg("wish_min_minutes", 30)) * 60,
             int(self._cfg("wish_max_minutes", 75)) * 60,
@@ -534,6 +573,9 @@ class AffectionPlugin(Star):
             self.store.set("wish", w)
         if time.time() - float(w.get("at") or 0) > ttl:
             return self._new_wish()
+        # 时段变了就换掉，别让「晚安」在第二天早上还挂着
+        if w.get("period") and w["period"] != day_period():
+            return self._new_wish()
         return self._wish_with_dynamic_keys(w)
 
     def _wish(self) -> dict:
@@ -541,6 +583,360 @@ class AffectionPlugin(Star):
         if isinstance(custom, dict) and custom.get("label"):
             return {**custom, "custom": True}
         return {**self._random_wish(), "custom": False}
+
+    # ---------- 用模型实时生成 ----------
+    def _provider(self):
+        """拿当前在用的模型。拿不到就返回 None，调用方走静态兜底。"""
+        try:
+            umo = str(self.store.get("owner_umo") or "")
+            if umo:
+                try:
+                    return self.context.get_using_provider(umo)
+                except Exception:
+                    pass
+            return self.context.get_using_provider()
+        except Exception:
+            return None
+
+    def _char_name(self) -> str:
+        """当前角色名。注意别叫 _persona_name，那个是原来就有的、签名不同。"""
+        card = self._profile() or {}
+        return str(card.get("name") or DEFAULT_BOT_NAME)
+
+    def _period_text(self) -> str:
+        period = day_period()
+        hour = datetime.now(CST).hour
+        base = PERIOD_CN.get(period, "")
+        return f"{base}（现在 {hour} 点）"
+
+    def _dims_brief(self) -> str:
+        dims = self._dims()
+        hot = sorted(dims.items(), key=lambda kv: -kv[1])[:3]
+        return "、".join(f"{k}{v:.0f}" for k, v in hot)
+
+    def _spawn(self, coro):
+        try:
+            return asyncio.create_task(coro)
+        except Exception as exc:
+            logger.warning(f"[affection] 后台任务启动失败: {exc!r}")
+            return None
+
+    async def _ask_json(self, prompt: str, system: str, timeout: float = 20.0) -> dict | None:
+        provider = self._provider()
+        if provider is None:
+            return None
+        raw = ""
+        # 网络偶尔抽风（DNS/超时），试两次再放弃
+        for attempt in range(2):
+            try:
+                resp = await asyncio.wait_for(
+                    provider.text_chat(prompt=prompt, system_prompt=system), timeout=timeout
+                )
+                raw = str(getattr(resp, "completion_text", "") or "").strip()
+                if raw:
+                    break
+            except Exception as exc:
+                logger.warning(f"[affection] 模型调用失败（第 {attempt + 1} 次）: {exc!r}")
+                if attempt == 0:
+                    await asyncio.sleep(1.5)
+        if not raw:
+            return None
+        raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.M).strip()
+        m = re.search(r"\{.*\}", raw, re.S)
+        if not m:
+            return None
+        try:
+            data = json.loads(m.group(0))
+            return data if isinstance(data, dict) else None
+        except Exception:
+            return None
+
+    # ---------- 心愿：模型现场生成 ----------
+    WISH_TTL_MIN = 30
+    WISH_TTL_MAX = 75
+
+    async def _gen_wish_llm(self) -> dict | None:
+        """让模型结合当前心情、情绪维度、时段，现编一个心愿。"""
+        dims = self._dims()
+        mood = self._mood()
+        period = day_period()
+        hour = datetime.now(CST).hour
+        hours_allowed = {p: {"morning": "5-11 点", "noon": "11-17 点",
+                             "evening": "17-22 点", "night": "22-5 点"}[p] for p in (period,)}
+        prompt = (
+            f"角色：{self._char_name()}，傲娇的鲸鱼女仆娘。\n"
+            f"现在是 {hour} 点（{PERIOD_CN.get(period, '')}）。\n"
+            f"当前心情：{mood}\n"
+            f"情绪维度（0-100）：" + "、".join(f"{k}{v:.0f}" for k, v in dims.items()) + "\n\n"
+            "请为这个角色设计一个「当前最想要主人做的事」。要求：\n"
+            "1. label 是主人能做出的具体动作，4~8 个汉字，像「摸摸头」「跟我说晚安」这样"
+            "（不要写「希望主人更爱我」这种没法直接做的，也不要用逗号把两个动作连起来）\n"
+            "2. 必须符合现在的时间段。现在是"
+            f"{PERIOD_CN.get(period, '')}，绝不能是别的时段才做的事"
+            "（比如深夜不能要早饭，早上不能要晚安）\n"
+            "3. 必须被当前情绪影响：寂寞高就更想要陪伴，占有欲高就更想要独占的证明，"
+            "喜悦低就更想要被哄、被安慰，亲密高就更想要贴近的举动\n"
+            "4. keys 是主人说出这些话时会触发心愿的关键词，2~5 个，每个 2~4 个字。"
+            "必须具体、能指向这个心愿，绝不能给「今天」「陪我」「聊天」这种放之四海皆准的词\n\n"
+            '只输出 JSON：{"label": "...", "keys": ["...", "..."]}'
+        )
+        data = await self._ask_json(prompt, "你只输出 JSON，不要解释。")
+        if not data:
+            return None
+        label = str(data.get("label") or "").strip()[:30]
+        keys = [str(k).strip()[:12] for k in (data.get("keys") or []) if str(k).strip()]
+        if not label:
+            return None
+        # 去掉纯泛词，不然主人随便说一句就触发
+        specific = [k for k in keys if k not in GENERIC_KEYS and len(k) >= 2]
+        if not specific:
+            specific = self._wish_keys(label)
+        keys = specific
+        w = {
+            "label": label,
+            "keys": keys[:6],
+            "at": time.time(),
+            "ttl": random.randint(self.WISH_TTL_MIN * 60, self.WISH_TTL_MAX * 60),
+            "period": period,
+            "source": "llm",
+        }
+        return w
+
+    def _wish_needs_refresh(self) -> bool:
+        if self.store.get("wish_custom"):
+            return False
+        w = self.store.get("wish") or {}
+        if not isinstance(w, dict) or not w.get("label"):
+            return True
+        ttl = float(w.get("ttl") or 0)
+        if not ttl:
+            return True
+        # 老版本存下来的心愿没有 period/source，先当作过期，让它升一次级
+        if not w.get("period") or not w.get("source"):
+            logger.info("[affection] 检测到旧版心愿，强制刷新一次")
+            return True
+        if time.time() - float(w.get("at") or 0) > ttl:
+            return True
+        # 跨时段也要换掉，不然早上的心愿会挂到晚上
+        if w.get("period") and w["period"] != day_period():
+            return True
+        return False
+
+    async def _refresh_wish(self) -> None:
+        """后台刷新心愿：先试模型，失败就退回按时段挑的静态心愿。"""
+        if getattr(self, "_wish_busy", False):
+            return
+        self._wish_busy = True
+        try:
+            if not bool(self._cfg("wish_use_llm", True)):
+                self._new_wish()
+                return
+            w = await self._gen_wish_llm()
+            if w:
+                self.store.set("wish", w)
+                logger.info(f"[affection] 心愿已生成：{w['label']}")
+            else:
+                self._new_wish()
+        except Exception as exc:
+            logger.warning(f"[affection] 心愿刷新失败，用静态心愿: {exc!r}")
+            try:
+                self._new_wish()
+            except Exception:
+                pass
+        finally:
+            self._wish_busy = False
+
+    async def _ensure_wish_llm(self) -> None:
+        """卡片和对话看到的心愿应该是同一个，不能卡片上是旧模板。
+
+        只在当前心愿是静态的、且没被主人自定义时升级一次。
+        """
+        if self.store.get("wish_custom"):
+            return
+        if not bool(self._cfg("wish_use_llm", True)):
+            return
+        w = self.store.get("wish") or {}
+        if not isinstance(w, dict):
+            return
+        if w.get("source") == "llm":
+            return
+        try:
+            new = await asyncio.wait_for(
+                self._gen_wish_llm(), timeout=float(self._cfg("wish_block_seconds", 6))
+            )
+            if new:
+                self.store.set("wish", new)
+                logger.info(f"[affection] 卡片心愿已升级为模型版：{new['label']}")
+        except Exception:
+            pass
+
+    # ---------- 用词倾向：模型现场生成 ----------
+    async def _gen_word_hints_llm(self) -> dict | None:
+        """给全部七个维度现编用词。
+
+        以前只给 >=25 的维度生成，导致依赖、喜悦、寂寞这些长期偏低的维度
+        永远落在静态表里，主人看到的就是「词还是固定的」。
+        低数值也要有词，只是出现概率该低、语气该淡。
+        """
+        dims = self._dims()
+        mood = self._mood()
+        if not dims:
+            return None
+
+        ordered = sorted(dims.items(), key=lambda kv: -kv[1])
+        outline = "、".join(f"{k}（{v:.0f}）" for k, v in ordered)
+
+        # 把上次用过的词带进去，要求换新的，不然模型每次都挑那几个典型词
+        prev = (self.store.get("word_hints") or {}).get("data") or {}
+        prev_lines = []
+        for k, items in prev.items():
+            if isinstance(items, list) and items:
+                words = "、".join(str(i.get("w")) for i in items if isinstance(i, dict))
+                if words:
+                    prev_lines.append(f"- {k}：{words}")
+        avoid = ""
+        if prev_lines:
+            avoid = (
+                "\n她上一轮用过这些词，这次请换成交替的新说法，不要照搬：\n"
+                + "\n".join(prev_lines)
+                + "\n"
+            )
+        # 旧版插件里写死的那批词，已经被用得太滥了，也一并避开
+        worn = []
+        for k in dims:
+            ws = [r["w"] for r in (WORD_RULES.get(k) or [])]
+            if ws:
+                worn.append("- " + k + "：" + "、".join(ws))
+        if worn:
+            avoid += (
+                "\n下面这些词已经被用得太多、太模板化了，请这次一个都不要用：\n"
+                + "\n".join(worn)
+                + "\n"
+            )
+
+        prompt = (
+            f"角色：{self._char_name()}，傲娇的鲸鱼女仆娘，语气带日系翻译腔。\n"
+            f"当前心情：{mood}；现在是 {self._period_text()}。\n"
+            f"七个情绪维度的强度（0-100）：{outline}\n"
+            f"{avoid}\n"
+            "请给每一个维度都设计 3~5 个「她说话时会偏向用的词或短语」：\n"
+            "1. 每个词 2~6 个汉字，要能直接塞进句子，比如「在吗」「别走」「以前」「真的吗」\n"
+            "2. 不要写抽象描述，不要写完整句子\n"
+            "3. 数值高（70 以上）的词要浓烈、外露；中等（30~70）要收着点；"
+            "偏低（30 以下）也要给词，但要淡、要克制，像是偶尔漏出来的小心思\n"
+            "4. pct 是出现概率的百分比，3~60 的整数。强度越高，pct 一般越高\n"
+            "5. 同一维度的几个词要有区别，不要全是同义词，风格可以跨度大一点\n"
+            "6. 七个维度一个都不能少\n\n"
+            '只输出 JSON，形如：{"依赖": [{"w": "在吗", "pct": 20}, {"w": "别走", "pct": 12}],'
+            ' "眷恋": [...]}'
+        )
+        data = await self._ask_json(prompt, "你只输出 JSON，不要解释。")
+        if not data:
+            return None
+
+        out = {}
+        for dim in dims:
+            items = data.get(dim)
+            if not isinstance(items, list):
+                continue
+            cleaned = []
+            for it in items[:5]:
+                if not isinstance(it, dict):
+                    continue
+                w = str(it.get("w") or "").strip()
+                if not w or len(w) > 12:
+                    continue
+                try:
+                    pct = float(it.get("pct") or 0)
+                except Exception:
+                    continue
+                pct = max(3.0, min(65.0, pct))
+                cleaned.append({"w": w, "pct": pct})
+            if cleaned:
+                out[dim] = cleaned
+        return out or None
+
+    def _word_hints(self, dims: dict) -> dict:
+        """取用词倾向：有新的就用新的，太旧就先给静态的，同时后台重算。"""
+        cache = self.store.get("word_hints") or {}
+        stale = True
+        data = {}
+        if isinstance(cache, dict) and cache.get("data"):
+            data = cache["data"]
+            age = time.time() - float(cache.get("at") or 0)
+            limit = max(5, int(self._cfg("word_hint_minutes", 8))) * 60
+            snap = cache.get("dims") or {}
+            # 只比双方都有的维度。缺的当成 0 会比出巨大的假漂移，白白重算
+            common = [k for k in dims if k in snap]
+            drift = max(
+                (abs(float(dims[k]) - float(snap[k])) for k in common), default=0
+            )
+            stale = age > limit or drift >= float(self._cfg("word_hint_drift", 6))
+        if stale:
+            self._spawn(self._refresh_word_hints())
+            if not data:
+                return {}
+        return data
+
+    async def _word_probs_for_card(self) -> dict:
+        """卡片上显示的用词概率。
+
+        这里只认模型生成的词。以前缺数据时会退回 WORD_RULES，
+        于是就出现「界面上永远是那几个写死的词」。
+        现在缺数据就当场生成，实在生成不出来才留空，宁可空着也不拿旧表糊弄。
+        """
+        dims = self._dims()
+        hints = self._word_hints(dims)
+        if not hints:
+            hints = await self._hints_for_card()
+        if not hints:
+            cache = self.store.get("word_hints") or {}
+            hints = (cache.get("data") or {}) if isinstance(cache, dict) else {}
+        out = {}
+        for k in dims:
+            got = hints.get(k)
+            if got:
+                out[k] = [{"w": h["w"], "p": float(h["pct"])} for h in got]
+        return out
+
+    async def _hints_for_card(self) -> dict:
+        """给卡片用的同步版本：等模型写完再返回。"""
+        if getattr(self, "_hints_busy", False):
+            return {}
+        self._hints_busy = True
+        try:
+            data = await self._gen_word_hints_llm()
+            if data:
+                self.store.set(
+                    "word_hints",
+                    {"at": time.time(), "dims": dict(self._dims()), "data": data},
+                )
+                logger.info(f"[affection] 卡片用词已生成：{list(data.keys())}")
+                return data
+        except Exception as exc:
+            logger.warning(f"[affection] 卡片用词生成失败: {exc!r}")
+        finally:
+            self._hints_busy = False
+        return {}
+
+    async def _refresh_word_hints(self) -> None:
+        if getattr(self, "_hints_busy", False):
+            return
+        self._hints_busy = True
+        try:
+            if not bool(self._cfg("word_hint_use_llm", True)):
+                return
+            data = await self._gen_word_hints_llm()
+            if data:
+                self.store.set(
+                    "word_hints",
+                    {"at": time.time(), "dims": dict(self._dims()), "data": data},
+                )
+                logger.info(f"[affection] 用词倾向已更新：{list(data.keys())}")
+        except Exception as exc:
+            logger.warning(f"[affection] 用词倾向更新失败: {exc!r}")
+        finally:
+            self._hints_busy = False
 
     @staticmethod
     def _wish_keys(label: str) -> list:
@@ -592,13 +988,34 @@ class AffectionPlugin(Star):
         return None
 
     def _persona_text(self) -> str:
+        """读人格设定。数据库位置按 AstrBot 自己的数据目录推，别写死绝对路径。"""
+        cands = []
+        # 插件数据目录是 <data>/plugin_data/<插件名>，往上两级就是 AstrBot 数据根
         try:
-            conn = sqlite3.connect("/root/AstrBot/data/data_v4.db", timeout=5)
-            row = conn.execute("select system_prompt from personas order by length(system_prompt) desc limit 1").fetchone()
-            conn.close()
-            return row[0] if row else ""
+            pd = str(StarTools.get_data_dir())
+            cands.append(os.path.join(pd, "..", "..", "data_v4.db"))
         except Exception:
-            return ""
+            pass
+        # 兜底：从插件文件往上找
+        here = os.path.dirname(os.path.abspath(__file__))
+        for up in range(1, 5):
+            # 注意要用列表展开，".." * 2 会拼成 "...."，那不是上级目录
+            cands.append(os.path.join(here, *([".."] * up), "data_v4.db"))
+        for db in cands:
+            db = os.path.normpath(db)
+            if not os.path.exists(db):
+                continue
+            try:
+                conn = sqlite3.connect(db, timeout=5)
+                row = conn.execute(
+                    "select system_prompt from personas order by length(system_prompt) desc limit 1"
+                ).fetchone()
+                conn.close()
+                if row and row[0]:
+                    return row[0]
+            except Exception:
+                continue
+        return ""
 
     # ---------- 数值 ----------
     def _aff(self) -> float:
@@ -880,8 +1297,33 @@ class AffectionPlugin(Star):
             f"好感度：{aff:.0f}/100　当前心情：{mood}",
             "情感维度：" + "　".join(f"{k}{v:.0f}" for k, v in dims.items()),
         ]
+        if self._wish_needs_refresh():
+            # 先换一条合时宜的静态心愿垫着，保证这条回复一定有内容
+            try:
+                self._new_wish()
+            except Exception:
+                pass
+            # 首次生成时等一小会儿模型，别让主人这一句还看到旧心愿
+            waited = False
+            if bool(self._cfg("wish_use_llm", True)):
+                try:
+                    w = await asyncio.wait_for(
+                        self._gen_wish_llm(),
+                        timeout=float(self._cfg("wish_block_seconds", 6)),
+                    )
+                    if w:
+                        self.store.set("wish", w)
+                        waited = True
+                except Exception:
+                    waited = False
+            if not waited:
+                # 等不到就交给后台，不拖慢主人的回复
+                self._spawn(self._refresh_wish())
         wish = self._wish()
-        lines.append(f"你现在最想要的是：{wish.get('label')}（可以自然地表露一点期待，但别直白地讨要）")
+        src = "（模型现编）" if wish.get("source") == "llm" else ""
+        lines.append(
+            f"你现在最想要的是：{wish.get('label')}{src}（可以自然地表露一点期待，但别直白地讨要）"
+        )
         card = self._profile()
         lines.append(
             f"今日穿搭：{card.get('outfit')}　"
@@ -893,12 +1335,17 @@ class AffectionPlugin(Star):
                 when = datetime.fromtimestamp(ts, CST).strftime("%m-%d %H:%M")
                 sign = f"{delta:+.1f}" if kind != "cheat" else f"{delta:+.0f}"
                 lines.append(f"　[{when}] {note} {sign}")
-        # 六维 → 具体用词概率
+        # 六维 → 具体用词概率（优先用模型现编的，没有就退回静态表）
+        hints = self._word_hints(dims)
         for dim, value in dims.items():
-            rules = WORD_RULES.get(dim) or []
-            if not rules:
-                continue
-            items = [f"「{r['w']}」{word_probability(r, value):.0f}%" for r in rules]
+            got = hints.get(dim)
+            if got:
+                items = [f"「{h['w']}」{h['pct']:.0f}%" for h in got]
+            else:
+                rules = WORD_RULES.get(dim) or []
+                if not rules:
+                    continue
+                items = [f"「{r['w']}」{word_probability(r, value):.0f}%" for r in rules]
             cap = 1 + int(value // 50)  # 最多用几个
             lines.append(f"· {dim} {value:.0f} 的用词倾向：" + "、".join(items) + f"（本轮最多自然融入 {cap} 个）")
 
@@ -1447,6 +1894,7 @@ class AffectionPlugin(Star):
     async def page_stats(self):
         if self.store.get("cheat") and not self.store.get("cheat_unlocked"):
             self.store.set("cheat_unlocked", True)
+        await self._ensure_wish_llm()
         hist = self.store.history(8)
         return {
             "ok": True,
@@ -1468,10 +1916,8 @@ class AffectionPlugin(Star):
                 }
                 for k in DIMS
             },
-            "word_probs": {
-                k: [{"w": r["w"], "p": word_probability(r, v)} for r in (WORD_RULES.get(k) or [])]
-                for k, v in self._dims().items()
-            },
+            "word_probs": await self._word_probs_for_card(),
+            "wish_llm_pending": False,
             "cheat": bool(self.store.get("cheat")),
             "unlocked": bool(self.store.get("cheat_unlocked") or self.store.get("cheat")),
             "wish": self._wish().get("label", ""),

@@ -33,6 +33,15 @@ h1{margin:0;font-size:20px}
 .dim .track{flex:1;height:8px;background:rgba(255,255,255,.07);border-radius:999px;overflow:hidden}
 .dim .track>i{display:block;height:100%;background:linear-gradient(90deg,var(--mint),var(--blue));width:0}
 .dim .v{min-width:56px;text-align:right;font-size:12px}
+.dim .dimrng{flex:1;min-width:90px}
+.dim .dimnum{width:58px;flex:0 0 auto;text-align:center;padding:4px 6px;font-size:12px;
+  border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:inherit}
+.dim .dimnum:focus{outline:none;border-color:rgba(126,224,200,.55)}
+.dim .dimnum::-webkit-outer-spin-button,.dim .dimnum::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.dimeditbar{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin:0 0 12px;padding:9px 12px;border:1px dashed rgba(255,217,229,.35);
+  border-radius:10px;background:rgba(255,217,229,.05);font-size:12px;color:#ffd9e5}
+.collapsed{display:none}
 .dd{font-style:normal;font-size:11px;margin-left:5px}
 .dd.up{color:var(--mint)}
 .dd.dn{color:var(--pink)}
@@ -270,7 +279,18 @@ h1{margin:0;font-size:20px}
     <span class="sdesc">七维 · 点问号看升降规则与用词概率</span></div>
 
   <div class="card">
-    <div class="row" style="margin-bottom:12px"><span class="label">情感维度</span><span class="hint">点问号看升降规则与用词概率</span></div>
+    <div class="row" style="margin-bottom:12px">
+      <span class="label">情感维度</span>
+      <span class="btns">
+        <span class="hint" id="dimCheatTip">点问号看升降规则与用词概率</span>
+        <button class="btn hidden" id="dimMax">全部拉满</button>
+        <button class="btn hidden" id="dimLow">全部归零</button>
+      </span>
+    </div>
+    <div class="dimeditbar hidden" id="dimEditBar">
+      <span>作弊模式 · 拖滑块或直接输数字，松手就生效</span>
+      <span class="hint" id="dimEditMsg"></span>
+    </div>
     <div class="dims" id="dims"></div>
   </div>
 
@@ -300,6 +320,7 @@ h1{margin:0;font-size:20px}
     <div class="row" style="margin:16px 0 10px">
       <span class="label" style="margin:0">自定义设置</span>
       <span class="btns">
+        <button class="btn" id="proToggle">展开</button>
         <button class="btn primary" id="proSave">保存</button>
         <button class="btn" id="proPreview">预览一句</button>
         <button class="btn" id="proReset">恢复默认</button>
@@ -307,6 +328,7 @@ h1{margin:0;font-size:20px}
       </span>
     </div>
 
+    <div id="proCustom" class="collapsed">
     <div class="adjrow">
       <div class="adjhead"><span>寂寞 0 时等多久才敢发</span><b id="vBase">–</b></div>
       <input class="rng" id="setBase" type="range" min="10" max="1440" step="5" />
@@ -360,6 +382,8 @@ h1{margin:0;font-size:20px}
       </div>
       <div class="hint">台词里写 {name} 会换成角色名</div>
     </div>
+    </div><!-- /proCustom -->
+
   </div>
 
   <div class="sec" id="s6"><span class="no">6</span><h2>变动记录</h2>
@@ -395,8 +419,7 @@ h1{margin:0;font-size:20px}
     </div>
 
     <div class="adjrow">
-      <div class="adjhead"><span>情感维度</span><span class="hint">拖一下就行，松手还有细调</span></div>
-      <div id="dimSliders"></div>
+      <div class="adjhead"><span>情感维度</span><span class="hint">已挪到上面「情感维度」那一栏，直接拖或输数字</span></div>
     </div>
 
     <div class="btns" style="margin-top:14px;flex-wrap:wrap">
@@ -430,6 +453,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 let RULES = {}, WORDS = {}, PROFILE = null, PRESETS = {}, pendingAvatar = null, DELTAS = {};
+let CHEAT_ON = false;
+let _dimApplyTimer = null;
 
 async function get(ep, p = {}) {
   if (typeof B.apiGet !== "function") throw new Error("页面桥接未就绪");
@@ -769,22 +794,6 @@ function buildMoodChips(current) {
   $("vMood").textContent = _moodPick || "–";
 }
 
-function buildDimSliders(dims) {
-  const box = $("dimSliders");
-  box.innerHTML = "";
-  Object.keys(dims || {}).forEach((k) => {
-    const v = Number(dims[k] || 0);
-    const line = document.createElement("div");
-    line.className = "dimline";
-    line.innerHTML = `<div class="dh"><span>${esc(k)}</span><i>${Math.round(v)}</i></div>
-      <input class="rng" type="range" min="0" max="100" step="1" value="${Math.round(v)}" data-dim="${esc(k)}" />`;
-    const rng = line.querySelector("input");
-    const num = line.querySelector("i");
-    rng.addEventListener("input", () => { num.textContent = rng.value; });
-    box.appendChild(line);
-  });
-}
-
 async function fillSecret() {
   try {
     const d = await get("page/stats");
@@ -793,7 +802,6 @@ async function fillSecret() {
     $("setAff").value = aff;
     $("vAff").textContent = aff;
     buildMoodChips(d.mood || "");
-    buildDimSliders(d.dims || {});
   } catch (e) { $("secretMsg").textContent = "读取失败：" + (e.message || e); }
 }
 
@@ -802,26 +810,17 @@ $("setAff").addEventListener("input", () => { $("vAff").textContent = $("setAff"
 $("secretReload").addEventListener("click", async () => { await fillSecret(); $("secretMsg").textContent = "已还原为当前值"; });
 $("secretMax").addEventListener("click", () => {
   $("setAff").value = 100; $("vAff").textContent = "100";
-  document.querySelectorAll("#dimSliders input[data-dim]").forEach((r) => {
-    r.value = 100; r.parentElement.querySelector("i").textContent = "100";
-  });
-  $("secretMsg").textContent = "都拉到顶了，点应用才生效";
+  $("secretMsg").textContent = "好感度拉到顶了，点应用才生效";
 });
 $("secretLow").addEventListener("click", () => {
   $("setAff").value = 0; $("vAff").textContent = "0";
-  document.querySelectorAll("#dimSliders input[data-dim]").forEach((r) => {
-    r.value = 0; r.parentElement.querySelector("i").textContent = "0";
-  });
-  $("secretMsg").textContent = "都归零了，点应用才生效";
+  $("secretMsg").textContent = "好感度归零了，点应用才生效";
 });
 
 $("secretApply").addEventListener("click", async () => {
   try {
-    const dims = {};
-    document.querySelectorAll("#dimSliders input[data-dim]").forEach((r) => {
-      dims[r.dataset.dim] = Number(r.value);
-    });
-    const body = { affection: Number($("setAff").value), dims: dims };
+    // 情感维度已经搬到上面那一栏了，这里只提交好感度
+    const body = { affection: Number($("setAff").value) };
     const r = await post("page/set", body);
     if (!r || r.ok === false) throw new Error((r && r.message) || "没改成");
     if (_moodPick) {
@@ -854,15 +853,35 @@ function renderDims(dims, deltas) {
   deltasRef = deltas || deltasRef || {};
   const box = $("dims");
   box.innerHTML = "";
+
+  // 作弊模式下，滑条直接放进情绪这一栏，不用再翻到底部去调
+  $("dimEditBar").classList.toggle("hidden", !CHEAT_ON);
+  $("dimMax").classList.toggle("hidden", !CHEAT_ON);
+  $("dimLow").classList.toggle("hidden", !CHEAT_ON);
+  $("dimCheatTip").textContent = CHEAT_ON
+    ? "作弊模式 · 拖滑块或输数字都能改"
+    : "点问号看升降规则与用词概率";
+
   Object.keys(dims).forEach((k) => {
     const v = Number(dims[k] || 0);
     const row = document.createElement("div");
     row.className = "dim";
     const dd = deltasRef[k];
     const dTxt = dd ? `<i class="dd ${dd.d >= 0 ? "up" : "dn"}">${dd.d > 0 ? "+" : ""}${dd.d}</i>` : "";
-    row.innerHTML = `<span class="k">${esc(k)}</span>
-      <span class="track"><i style="width:${Math.min(100, v)}%"></i></span>
-      <span class="v">${Math.round(v)}${dTxt}</span>`;
+
+    if (CHEAT_ON) {
+      // 滑块 + 数字框，两边互相同步
+      row.innerHTML = `<span class="k">${esc(k)}</span>
+        <input class="rng dimrng" type="range" min="0" max="100" step="1"
+               value="${Math.round(v)}" data-dim="${esc(k)}" />
+        <input class="dimnum" type="number" min="0" max="100" step="1"
+               value="${Math.round(v)}" data-dim="${esc(k)}" />
+        <span class="v">${Math.round(v)}${dTxt}</span>`;
+    } else {
+      row.innerHTML = `<span class="k">${esc(k)}</span>
+        <span class="track"><i style="width:${Math.min(100, v)}%"></i></span>
+        <span class="v">${Math.round(v)}${dTxt}</span>`;
+    }
 
     const help = document.createElement("button");
     help.className = "help";
@@ -893,10 +912,97 @@ function renderDims(dims, deltas) {
              <span class="pv">${it.p}%</span></div>`).join("") + `</div>`
         : "");
 
+    if (CHEAT_ON) {
+      const rng = row.querySelector(".dimrng");
+      const num = row.querySelector(".dimnum");
+      const vEl = row.querySelector(".v");
+      const msg = $("dimEditMsg");
+      const sync = (val) => {
+        const n = Math.max(0, Math.min(100, Math.round(Number(val) || 0)));
+        rng.value = n;
+        num.value = n;
+        vEl.textContent = n;
+      };
+      rng.addEventListener("input", () => { sync(rng.value); });
+      rng.addEventListener("change", () => { msg.textContent = "正在改…"; scheduleDimApply(msg); });
+      num.addEventListener("input", () => {
+        if (num.value === "") return;
+        sync(num.value);
+      });
+      num.addEventListener("change", () => { msg.textContent = "正在改…"; scheduleDimApply(msg); });
+      // 数字框回车立刻提交，不用等
+      num.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          if (_dimApplyTimer) { clearTimeout(_dimApplyTimer); _dimApplyTimer = null; }
+          pushDims(msg);
+        }
+      });
+    }
+
     help.addEventListener("click", () => detail.classList.toggle("hidden"));
     box.appendChild(row);
     box.appendChild(detail);
   });
+}
+
+// 全部拉满 / 全部归零
+$("dimMax").addEventListener("click", () => {
+  document.querySelectorAll("#dims input[data-dim]").forEach((el) => {
+    el.value = 100;
+    const row = el.parentElement;
+    const rng = row.querySelector(".dimrng");
+    const num = row.querySelector(".dimnum");
+    if (rng) rng.value = 100;
+    if (num) num.value = 100;
+    const vEl = row.querySelector(".v");
+    if (vEl) vEl.textContent = 100;
+  });
+  pushDims($("dimEditMsg"));
+});
+$("dimLow").addEventListener("click", () => {
+  document.querySelectorAll("#dims input[data-dim]").forEach((el) => {
+    el.value = 0;
+    const row = el.parentElement;
+    const rng = row.querySelector(".dimrng");
+    const num = row.querySelector(".dimnum");
+    if (rng) rng.value = 0;
+    if (num) num.value = 0;
+    const vEl = row.querySelector(".v");
+    if (vEl) vEl.textContent = 0;
+  });
+  pushDims($("dimEditMsg"));
+});
+
+// 把当前所有维度的值收集起来提交
+async function pushDims(msgEl) {
+  try {
+    const dims = {};
+    document.querySelectorAll("#dims input[data-dim]").forEach((el) => {
+      dims[el.dataset.dim] = Number(el.value);
+    });
+    const r = await post("page/set", { dims: dims });
+    if (!r || r.ok === false) throw new Error((r && r.message) || "没改成");
+    if (msgEl) msgEl.textContent = "已生效";
+    // 重画一次，让数值和条子对齐（保留 deltas 提示）
+    setTimeout(() => {
+      document.querySelectorAll("#dims input[data-dim]").forEach((el) => {
+        const k = el.dataset.dim;
+        if (r.dims && r.dims[k] !== undefined) {
+          el.value = Math.round(Number(r.dims[k]));
+          const vEl = el.parentElement.querySelector(".v");
+          if (vEl) vEl.textContent = Math.round(Number(r.dims[k]));
+        }
+      });
+    }, 0);
+  } catch (e) {
+    if (msgEl) msgEl.textContent = "没改成：" + (e.message || e);
+  }
+}
+
+function scheduleDimApply(msgEl) {
+  if (_dimApplyTimer) clearTimeout(_dimApplyTimer);
+  _dimApplyTimer = setTimeout(() => { _dimApplyTimer = null; pushDims(msgEl); }, 350);
 }
 
 function renderFeed(items) {
@@ -1063,6 +1169,8 @@ async function load() {
     RULES = d.dim_rules || {};
     WORDS = d.word_probs || {};
     DELTAS = d.dim_deltas || {};
+    CHEAT_ON = !!d.cheat;
+    if (!CHEAT_ON) { $("dimEditMsg").textContent = ""; }
     renderDims(d.dims || {}, DELTAS);
     $("wishMeta").textContent = d.wish_custom
       ? "自定义心愿 · 触发后好感翻倍"
@@ -1078,6 +1186,12 @@ async function load() {
     $("affhint").textContent = "读取失败：" + (e && e.message ? e.message : e);
   }
 }
+
+$("proToggle").addEventListener("click", () => {
+  const box = $("proCustom");
+  const open = box.classList.toggle("collapsed") === false;
+  $("proToggle").textContent = open ? "收起" : "展开";
+});
 
 $("wishEdit").addEventListener("click", () => $("wishEditor").classList.toggle("hidden"));
 $("wishCancel").addEventListener("click", () => $("wishEditor").classList.add("hidden"));
