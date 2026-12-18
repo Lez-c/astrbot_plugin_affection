@@ -88,5 +88,39 @@
     "description": "换心愿时最多等模型多少秒。等到就直接用新心愿，等不到就先用心愿表里的顶替、后台再补。设 0 表示完全不等",
     "type": "int",
     "default": 6
+  },
+  "lazy_tools": {
+    "type": "bool",
+    "description": "按需挂载工具：只把这一轮用得上的工具挂进请求，用不到的摘掉（省 3000~3800 token/轮）",
+    "default": true
+  },
+  "lazy_always_keep": {
+    "type": "list",
+    "description": "永远挂着的工具名",
+    "default": [
+      "send_meme",
+      "search_memes",
+      "preview_memes"
+    ]
+  },
+  "napcat_watchdog": {
+    "type": "bool",
+    "description": "开启 NapCat 看门狗：定时探测 QQ 是否还在线，结果写进 data/logs/napcat_watchdog.log",
+    "default": true
+  },
+  "napcat_watchdog_interval": {
+    "type": "int",
+    "description": "探测间隔（秒）",
+    "default": 180
+  },
+  "napcat_watchdog_fail_threshold": {
+    "type": "int",
+    "description": "连续失败几次算挂了",
+    "default": 5
+  },
+  "napcat_watchdog_restart": {
+    "type": "bool",
+    "description": "挂了之后自动重启 NapCat（会短暂掉线重登，默认关）",
+    "default": false
   }
 }

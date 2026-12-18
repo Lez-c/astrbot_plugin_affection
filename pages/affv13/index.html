@@ -402,6 +402,15 @@ h1{margin:0;font-size:20px}
     <div id="modules"></div>
   </div>
 
+  <div class="card">
+    <div class="row" style="margin-bottom:6px">
+      <span class="label">当前生效的长期指令</span>
+      <span class="hint" id="dirCount">–</span>
+    </div>
+    <div class="hint" style="margin-bottom:10px">每轮说话前，这些会原文念给她听。点右边的 × 可以把哪条撤掉</div>
+    <div id="directives"></div>
+  </div>
+
   <div class="card hidden" id="secretPanel">
     <div class="row" style="margin-bottom:12px">
       <span class="label">高级调整</span>
@@ -444,7 +453,7 @@ h1{margin:0;font-size:20px}
     </div>
   </div>
 
-  <div class="foot">这些数值只影响说话的语气，不会越过该有的界限 · v18 · 2026-11-28 · 高级调整改回滑条版：好感、心情九选一、七维全可拖</div>
+  <div class="foot">这些数值只影响说话的语气，不会越过该有的界限 · v19 · 2026-12-13 · 用词改成服务端掷骰硬约束，长期指令可在面板核对</div>
 
 <script src="/api/plugin/page/bridge-sdk.js"></script>
 <script>
@@ -1129,6 +1138,38 @@ async function loadProactive() {
   }
 }
 
+async function loadDirectives() {
+  const d = await get("page/directives");
+  if (!d || d.ok === false) throw new Error((d && d.message) || "读取长期指令失败");
+  const box = $("directives");
+  box.innerHTML = "";
+  $("dirCount").textContent = "共 " + (d.count || 0) + " 条 / 上限 " + (d.max || 12);
+  if (!d.count) {
+    box.innerHTML = '<div class="hint">现在一条都没有</div>';
+    return;
+  }
+  (d.items || []).forEach((it) => {
+    const row = document.createElement("div");
+    row.className = "mod";
+    row.innerHTML = `<div style="flex:1;min-width:0">
+        <div class="nm">${esc(it.text)}</div>
+        <div class="ds">第 ${it.index} 条${it.at ? " · " + esc(it.at) : ""}</div>
+      </div>
+      <span class="btns"><button class="btn" data-dir="${it.index}">×</button></span>`;
+    box.appendChild(row);
+  });
+  box.querySelectorAll("button[data-dir]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      if (!confirm("撤掉这一条？")) return;
+      try {
+        await post("page/directives/del", { index: Number(b.dataset.dir) });
+        await loadDirectives();
+        await refresh();
+      } catch (e) { alert("删除失败：" + (e.message || e)); }
+    });
+  });
+}
+
 async function loadModules() {
   const d = await get("page/modules");
   if (!d || d.ok === false) throw new Error((d && d.message) || "读取模块清单失败");
@@ -1178,6 +1219,7 @@ async function load() {
     renderFeed(d.history || []);
     try { await loadProactive(); } catch (e) { $("proMeta").textContent = "主动关怀读取失败：" + (e.message || e); }
     try { await loadModules(); } catch (e) { $("modCount").textContent = "模块读取失败：" + (e.message || e); }
+    try { await loadDirectives(); } catch (e) { $("dirCount").textContent = "长期指令读取失败：" + (e.message || e); }
     if (d.unlocked && $("secretPanel").classList.contains("hidden") === true && d.cheat) {
       $("secretPanel").classList.remove("hidden");
     }

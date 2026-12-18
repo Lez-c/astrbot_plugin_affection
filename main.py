@@ -6,8 +6,11 @@ import hashlib
 import json
 import os
 import random
+from collections import deque
 import re
 import sqlite3
+import subprocess
+import threading
 import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -133,6 +136,27 @@ def _strip_periods(text: str) -> str:
     lines = text.split("\n")
     cleaned = [PERIOD_ONLY.sub("", line) for line in lines]
     return "\n".join(cleaned)
+
+
+# 神态、动作、身体部位这类词不是「说出口的话」，模型很容易生成成这种。
+# 光靠提示词约束不牢，这里硬性拦一道，拦掉的退回静态表。
+_UNSPOKEN_HINTS = (
+    "眉", "眼尾", "眼角", "睫毛", "嘴角", "唇", "腮", "喉", "鼻",
+    "尾鳍", "尾尖", "尾巴", "袖", "肩", "指尖", "指节", "下巴",
+    "神色", "表情", "神情", "气顺", "顺些",
+)
+def is_spoken_word(w: str) -> bool:
+    """判断这个词是不是真的能说出口。"""
+    w = (w or "").strip()
+    if not (2 <= len(w) <= 6):
+        return False
+    for bad in _UNSPOKEN_HINTS:
+        if bad in w:
+            return False
+    # 「朝我偏些」这种没主语的半截状语也不像话
+    if w.startswith(("朝我", "向我", "对他", "朝他")):
+        return False
+    return True
 
 
 def word_probability(rule: dict, value: float) -> float:
@@ -366,54 +390,302 @@ PROACTIVE_LINES = {
 
 
 class Store:
+    """带内存缓存的存取层。
+
+    原来 get/set 每次都是「开连接 → 查询 → 关连接」，一轮消息能开二十多次。
+    在安卓 proot 里文件系统很慢，库再被锁一下，整个事件循环就冻住，
+    QQ 心跳发不出去，表现就是「掉线重连」。
+    event_loop_watchdog 里 22 次卡顿有 5 次是我自己这条线。
+
+    现在：读全部走内存，写只打脏标记，交给后台线程定期落盘。
+    事件循环里一次磁盘都不碰。
+    """
+
     def __init__(self, path: str):
         self.path = path
+        self._lock = threading.Lock()
+        self._cache: dict[str, Any] = {}
+        self._dirty: set[str] = set()
+        self._pending: list[tuple] = []
+        self._hist: deque = deque(maxlen=80)
+        self._last_flush = time.time()
         with self._conn() as conn:
+            conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("create table if not exists state (k text primary key, v text)")
             conn.execute(
                 "create table if not exists history ("
                 "id integer primary key autoincrement, ts real, kind text, delta real, note text)"
             )
+            for k, v in conn.execute("select k, v from state"):
+                try:
+                    self._cache[k] = json.loads(v)
+                except Exception:
+                    self._cache[k] = v
+            for row in conn.execute(
+                "select ts, kind, delta, note from history order by id desc limit 80"
+            ):
+                self._hist.append(tuple(row))
 
     def _conn(self):
-        conn = sqlite3.connect(self.path, timeout=5)
-        conn.execute("PRAGMA journal_mode=WAL")
+        conn = sqlite3.connect(self.path, timeout=1.5)
+        conn.execute("PRAGMA busy_timeout=1500")
         return conn
 
+    # ---- 读：纯内存 ----
     def get(self, key: str, default=None):
-        with self._conn() as conn:
-            row = conn.execute("select v from state where k=?", (key,)).fetchone()
-        if row is None:
-            return default
-        try:
-            return json.loads(row[0])
-        except Exception:
-            return row[0]
-
-    def set(self, key: str, value) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                "insert or replace into state (k, v) values (?,?)",
-                (key, json.dumps(value, ensure_ascii=False)),
-            )
-
-    def add_history(self, kind: str, delta: float, note: str) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                "insert into history (ts, kind, delta, note) values (?,?,?,?)",
-                (time.time(), kind, delta, note),
-            )
-            conn.execute(
-                "delete from history where id not in (select id from history order by id desc limit 80)"
-            )
+        return self._cache.get(key, default)
 
     def history(self, limit: int = 20):
-        with self._conn() as conn:
-            return list(
-                conn.execute(
-                    "select ts, kind, delta, note from history order by id desc limit ?", (limit,)
-                )
+        # _hist 已经含了还没落盘的那些，不要再从 _pending 拼一次
+        return list(self._hist)[:limit]
+
+    # ---- 写：打标记，不碰磁盘 ----
+    def set(self, key: str, value) -> None:
+        self._cache[key] = value
+        self._dirty.add(key)
+
+    def add_history(self, kind: str, delta: float, note: str) -> None:
+        row = (time.time(), kind, delta, note)
+        self._hist.appendleft(row)
+        self._pending.append(row)
+
+    # ---- 落盘：只在线程池里跑 ----
+    def flush(self) -> int:
+        with self._lock:
+            if not self._dirty and not self._pending:
+                return 0
+            dirty = list(self._dirty)
+            self._dirty.clear()
+            pend = self._pending[:]
+            self._pending.clear()
+            try:
+                with self._conn() as conn:
+                    for k in dirty:
+                        conn.execute(
+                            "insert or replace into state (k, v) values (?,?)",
+                            (k, json.dumps(self._cache.get(k), ensure_ascii=False)),
+                        )
+                    for row in pend:
+                        conn.execute(
+                            "insert into history (ts, kind, delta, note) values (?,?,?,?)", row
+                        )
+                    if pend:
+                        conn.execute(
+                            "delete from history where id not in "
+                            "(select id from history order by id desc limit 80)"
+                        )
+                self._last_flush = time.time()
+                return len(dirty) + len(pend)
+            except Exception as exc:
+                # 写失败就把数据放回去，下一轮再试，别丢
+                self._dirty.update(dirty)
+                self._pending[:0] = pend
+                raise exc
+
+
+GROUPS: list[dict[str, Any]] = [
+    {
+        "name": "空间",
+        "tools": [
+            "qzone_list_feed", "qzone_detail_feed", "qzone_view_post",
+            "qzone_publish_post", "qzone_comment_post", "qzone_like_post",
+            "qzone_delete_post", "qzone_get_status", "llm_view_feed",
+            "llm_publish_feed",
+        ],
+        "words": [
+            "空间", "说说", "动态", "发个说说", "点赞", "评论", "转发",
+            "朋友圈", "qzone", "发动态", "刷动态",
+        ],
+    },
+    {
+        "name": "B站",
+        "tools": [
+            "search_bilibili", "watch_video", "bili_action", "bili_bangumi",
+            "bili_recall", "bili_parse_video", "bili_block_user",
+            "bili_owner_feedback", "bili_watch_videos",
+        ],
+        "words": [
+            "b站", "哔哩", "视频", "bv", "up主", "追番", "番剧", "投稿",
+            "投币", "硬币", "直播", "弹幕", "看片", "bilibili",
+        ],
+    },
+    {
+        "name": "资料卡",
+        "tools": [
+            "qqprofile_set_avatar", "qqprofile_set_signature",
+            "qqprofile_set_status", "qqprofile_set_nickname",
+            "qqprofile_switch_persona", "qqprofile_list_personas",
+        ],
+        "words": [
+            "头像", "昵称", "签名", "资料卡", "人设卡", "改个名", "在线状态",
+            "换个名字", "改签名",
+        ],
+    },
+    {
+        "name": "群成员",
+        "tools": [
+            "astrna_query_group_upcoming_birthdays",
+            "astrna_query_group_member_identity",
+            "astrna_query_group_member_birthday",
+            "astrna_query_group_management_identity",
+        ],
+        "words": [
+            "生日", "群成员", "管理员", "群主", "谁是谁", "成员名单",
+            "群里的人",
+        ],
+    },
+    {
+        "name": "表情包",
+        "tools": ["send_meme", "search_memes", "preview_memes"],
+        "words": [
+            "表情", "表情包", "发个图", "贴图", "meme", "发张", "配个图",
+        ],
+    },
+]
+
+# 这些永远挂着，因为它们是「说话」本身的一部分
+DEFAULT_KEEP = ["send_meme", "search_memes", "preview_memes"]
+
+# 上一轮用过某组的工具，这一轮仍然挂着，免得一个任务做到一半工具突然没了
+CARRY_OVER_ROUNDS = 3
+
+
+
+# ================== NapCat 看门狗 ==================
+# 解决「总是掉线重连」。日志里查到的是两个毛病叠加：
+#   1. 整个 app 被安卓冻住（event_loop_watchdog 里 22 次卡死，最长 2.9 小时）
+#   2. QQ 登录态失效后卡在二维码循环（08:25-08:44 每 2 分钟一次 Login Error）
+# 这个看门狗不碰冻结（那是手机系统的事），只负责：发现 QQ 挂了 → 拉起来。
+NAPCAT_SCRIPT = "/root/launcher_qq1_1792905788800.sh"
+NAPCAT_LOG = "/root/AstrBot/data/logs/napcat_watchdog.log"
+NAPCAT_RESTART_LOG = "/root/napcat_instances/qq1_1792905788800_napcat/logs/watchdog_restart.log"
+
+
+class NapCatWatchdog:
+    """隔一会儿问 NapCat 一句「你还活着吗」，问不到就按配置决定要不要重启它。"""
+
+    def __init__(self, plugin):
+        self.p = plugin
+        self.task = None
+        self.fails = 0
+        self.last_ok = 0.0
+        self.last_check = 0.0
+        self.restarts = 0
+
+    def _log(self, msg: str) -> None:
+        line = f"[{datetime.now(CST).strftime('%Y-%m-%d %H:%M:%S')}] {msg}"
+        logger.info(f"[看门狗] {msg}")
+        try:
+            os.makedirs(os.path.dirname(NAPCAT_LOG), exist_ok=True)
+            with open(NAPCAT_LOG, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except Exception:
+            pass
+
+    async def _probe(self):
+        """返回 (状态, 说明)。True 活着；False 挂了；None 平台还没起来（不算失败）。"""
+        try:
+            insts = self.p.context.platform_manager.get_insts()
+        except Exception as e:
+            return None, f"取不到平台列表：{e}"
+        target = None
+        for inst in insts:
+            if type(inst).__name__ == "AiocqhttpAdapter" and getattr(inst, "bot", None):
+                target = inst
+                break
+        if target is None:
+            return None, "还没有 aiocqhttp 平台"
+        try:
+            info = await asyncio.wait_for(
+                target.bot.call_action("get_login_info"), timeout=15
             )
+            uid = info.get("user_id") if isinstance(info, dict) else info
+            return True, f"在线 {uid}"
+        except asyncio.TimeoutError:
+            return False, "get_login_info 超时 15 秒（多半卡在登录界面）"
+        except Exception as e:
+            return False, f"{type(e).__name__}: {str(e)[:80]}"
+
+    async def _restart(self) -> None:
+        if not os.path.exists(NAPCAT_SCRIPT):
+            self._log(f"找不到启动脚本 {NAPCAT_SCRIPT}，不敢乱动")
+            return
+        self._log("准备重启 NapCat：先杀掉旧进程")
+        try:
+            subprocess.run(["pkill", "-f", "/opt/QQ/qq"], timeout=15)
+            subprocess.run(["pkill", "-f", "Xvfb :22"], timeout=15)
+        except Exception as e:
+            self._log(f"杀进程时出错（继续尝试启动）：{e}")
+        await asyncio.sleep(3)
+        try:
+            os.makedirs(os.path.dirname(NAPCAT_RESTART_LOG), exist_ok=True)
+            out = open(NAPCAT_RESTART_LOG, "ab")
+            subprocess.Popen(
+                ["setsid", "bash", NAPCAT_SCRIPT],
+                stdout=out,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                cwd="/root",
+            )
+            self.restarts += 1
+            self._log("已发出重启命令，等它自己连回来")
+        except Exception as e:
+            self._log(f"重启失败：{e}")
+        self.fails = 0
+        await asyncio.sleep(90)
+
+    async def _loop(self) -> None:
+        await asyncio.sleep(60)
+        self._log("看门狗起来了")
+        while True:
+            interval = float(self.p._cfg("napcat_watchdog_interval", 180) or 180)
+            try:
+                now = time.time()
+                gap = now - self.last_check if self.last_check else 0
+                self.last_check = now
+                if gap > 480:
+                    self._log(f"距上次检查隔了 {gap / 60:.0f} 分钟，这段时间进程应该是被冻结了")
+                ok, detail = await self._probe()
+                if ok:
+                    if self.fails:
+                        self._log(f"恢复了（之前连续失败 {self.fails} 次）")
+                    elif now - self.last_ok > 1800:
+                        # 一直正常也留个心跳，不然主人又只能信没法查
+                        self._log(f"正常：{detail}")
+                    self.fails = 0
+                    self.last_ok = now
+                elif ok is False:
+                    self.fails += 1
+                    self._log(f"探测失败第 {self.fails} 次：{detail}")
+                    need = int(self.p._cfg("napcat_watchdog_fail_threshold", 5) or 5)
+                    if self.fails >= need:
+                        if self.p._cfg("napcat_watchdog_restart", False):
+                            self._log(f"连续失败 {self.fails} 次，按配置重启")
+                            await self._restart()
+                        else:
+                            self._log(
+                                f"连续失败 {self.fails} 次，但自动重启没开，只记录不动手"
+                            )
+                            self.fails = 0
+            except Exception as e:
+                self._log(f"看门狗自己出错：{type(e).__name__}: {e}")
+            await asyncio.sleep(interval)
+
+    def start(self) -> None:
+        try:
+            loop = asyncio.get_event_loop()
+            self.task = loop.create_task(self._loop())
+        except Exception as e:
+            logger.warning(f"[看门狗] 起不来：{e}")
+
+    def status(self) -> dict:
+        return {
+            "运行中": bool(self.task and not self.task.done()),
+            "连续失败": self.fails,
+            "上次正常": datetime.fromtimestamp(self.last_ok, CST).strftime("%m-%d %H:%M:%S") if self.last_ok else "还没成功过",
+            "上次检查": datetime.fromtimestamp(self.last_check, CST).strftime("%m-%d %H:%M:%S") if self.last_check else "还没检查过",
+            "已重启次数": self.restarts,
+        }
 
 
 class AffectionPlugin(Star):
@@ -425,7 +697,12 @@ class AffectionPlugin(Star):
         data_dir = StarTools.get_data_dir()
         os.makedirs(str(data_dir), exist_ok=True)
         self.store = Store(f"{data_dir}/affection.db")
+        self._recent_hits: list[set[str]] = []
         self._ensure_defaults()
+        # NapCat 看门狗：默认开着检测，自动重启默认关着，等主人点头
+        self._watchdog = NapCatWatchdog(self)
+        if self._cfg("napcat_watchdog", True):
+            self._watchdog.start()
 
     def _cfg(self, key: str, default: Any) -> Any:
         try:
@@ -819,14 +1096,18 @@ class AffectionPlugin(Star):
             f"当前心情：{mood}；现在是 {self._period_text()}。\n"
             f"七个情绪维度的强度（0-100）：{outline}\n"
             f"{avoid}\n"
-            "请给每一个维度都设计 3~5 个「她说话时会偏向用的词或短语」：\n"
-            "1. 每个词 2~6 个汉字，要能直接塞进句子，比如「在吗」「别走」「以前」「真的吗」\n"
-            "2. 不要写抽象描述，不要写完整句子\n"
-            "3. 数值高（70 以上）的词要浓烈、外露；中等（30~70）要收着点；"
-            "偏低（30 以下）也要给词，但要淡、要克制，像是偶尔漏出来的小心思\n"
-            "4. pct 是出现概率的百分比，3~60 的整数。强度越高，pct 一般越高\n"
-            "5. 同一维度的几个词要有区别，不要全是同义词，风格可以跨度大一点\n"
-            "6. 七个维度一个都不能少\n\n"
+            "请给每一个维度设计 3~5 个「她情绪上来时嘴里真会冒出来的话」，"
+            "这些词会被硬性要求出现在她这一轮的话里，所以必须真的像人话：\n"
+            "1. 只收口语，长度 2~5 个字。像「在吗」「别走」「真的吗」「好烦」「累死了」"
+            "「你又来了」「随便吧」「不想动」这种，能直接开口说出声的\n"
+            "2. 绝对不要写动作和神态（「眉尾动」「尾尖点」「嘴角翘」「朝我偏些」"
+            "这种一律不要），也不要写书面词、成语、四字词\n"
+            "3. 要像一个人真的会脱口而出的话，允许带情绪、允许不礼貌、允许很短\n"
+            "4. 数值高（70 以上）要说得很冲、很直接；中等（30~70）稍微收一点；"
+            "偏低（30 以下）给那种憋着、说半句的小词\n"
+            "5. pct 是出现概率的百分比，3~60 的整数。强度越高，pct 一般越高\n"
+            "6. 同一维度几个词要有区别，别全是同义词\n"
+            "7. 七个维度一个都不能少\n\n"
             '只输出 JSON，形如：{"依赖": [{"w": "在吗", "pct": 20}, {"w": "别走", "pct": 12}],'
             ' "眷恋": [...]}'
         )
@@ -844,7 +1125,7 @@ class AffectionPlugin(Star):
                 if not isinstance(it, dict):
                     continue
                 w = str(it.get("w") or "").strip()
-                if not w or len(w) > 12:
+                if not w or not is_spoken_word(w):
                     continue
                 try:
                     pct = float(it.get("pct") or 0)
@@ -877,6 +1158,54 @@ class AffectionPlugin(Star):
             if not data:
                 return {}
         return data
+
+    def _roll_hints(self, dims: dict, hints: dict) -> tuple[list, list]:
+        """在插件这边真的掷一次骰子，决定这一轮哪些词必须出现。
+
+        以前是写「本轮最多自然融入 N 个」，意思是可以不用 —— 那情绪就成了摆设，
+        用不用全看模型心情，主人当然会觉得「情绪好像没影响」。
+
+        现在反过来：概率由插件按七维强度掷骰子，掷中的词是硬要求，
+        模型没有「想不想用」这个选项。这才是情绪压在人身上的感觉。
+        """
+        rolled = []
+        for dim, value in dims.items():
+            got = hints.get(dim) or []
+            if not got:
+                rules = WORD_RULES.get(dim) or []
+                got = [{"w": r["w"], "pct": word_probability(r, value)} for r in rules]
+            for h in got:
+                try:
+                    pct = float(h.get("pct") or 0)
+                except Exception:
+                    continue
+                w = str(h.get("w") or "").strip()
+                if not w:
+                    continue
+                # 强度直接参与掷骰：低维度的词几乎不冒头，高维度才压得住人
+                # 70 以上不打折，pct 说多少就是多少；越往下降得越狠
+                v = max(0.0, min(100.0, float(value)))
+                if v >= 70:
+                    scale = 1.0
+                else:
+                    scale = max(0.01, (v / 70.0) ** 1.3)
+                real = pct * scale
+                if random.random() * 100.0 < real:
+                    rolled.append({"dim": dim, "w": w, "pct": pct, "value": value})
+
+        # 同一维度只留一个，不然一句话塞三个「别走」更假
+        picked, seen = [], set()
+        for item in sorted(rolled, key=lambda x: (-x["pct"], -x["value"])):
+            if item["dim"] in seen:
+                continue
+            seen.add(item["dim"])
+            picked.append(item)
+
+        # 真正的情绪压不住，但也不能一口气逼人用太多词，最多四条
+        limit = 2 + int(sum(1 for v in dims.values() if v >= 60))
+        must = picked[:max(2, min(4, limit))]
+        may = [x for x in rolled if x["dim"] not in {m["dim"] for m in must}][:3]
+        return must, may
 
     async def _word_probs_for_card(self) -> dict:
         """卡片上显示的用词概率。
@@ -1335,19 +1664,23 @@ class AffectionPlugin(Star):
                 when = datetime.fromtimestamp(ts, CST).strftime("%m-%d %H:%M")
                 sign = f"{delta:+.1f}" if kind != "cheat" else f"{delta:+.0f}"
                 lines.append(f"　[{when}] {note} {sign}")
-        # 六维 → 具体用词概率（优先用模型现编的，没有就退回静态表）
+        # 六维 → 服务端掷骰子，掷中的词这一轮必须真的说出口
         hints = self._word_hints(dims)
-        for dim, value in dims.items():
-            got = hints.get(dim)
-            if got:
-                items = [f"「{h['w']}」{h['pct']:.0f}%" for h in got]
-            else:
-                rules = WORD_RULES.get(dim) or []
-                if not rules:
-                    continue
-                items = [f"「{r['w']}」{word_probability(r, value):.0f}%" for r in rules]
-            cap = 1 + int(value // 50)  # 最多用几个
-            lines.append(f"· {dim} {value:.0f} 的用词倾向：" + "、".join(items) + f"（本轮最多自然融入 {cap} 个）")
+        must, may = self._roll_hints(dims, hints)
+        if must:
+            lines.append(
+                "【这一轮压在你身上的词】这些是情绪自己顶出来的，不是你挑的，"
+                "必须原样出现在你说的话里。不要绕开，不要换同义词，不要只沾一点边，"
+                "这一条是硬约束，没做到就算这轮不合格："
+            )
+            for m in must:
+                lines.append(f"· {m['dim']}({m['value']:.0f}) → 必须用到「{m['w']}」")
+            if may:
+                lines.append("· 顺带可能冒出来的：" + "、".join(f"「{x['w']}」" for x in may))
+        else:
+            lines.append(
+                "【这一轮的情绪很淡】没什么词非得往外冒，正常说话就行"
+            )
 
         # 六维 → 具体语气规则
         for dim, value in dims.items():
@@ -1374,6 +1707,106 @@ class AffectionPlugin(Star):
 
     # ---------- 主人的共享指令（所有会话生效） ----------
     DIRECTIVE_MAX = 12
+
+    def _text_of(self, event: AstrMessageEvent) -> str:
+        """把这轮要处理的话拼起来：用户这句 + 引用的内容。"""
+        parts = []
+        try:
+            parts.append(event.message_str or "")
+        except Exception:
+            pass
+        try:
+            quote = event.get_extra("quote") or event.get_extra("reply")
+            if isinstance(quote, dict):
+                parts.append(str(quote.get("content") or ""))
+            elif quote:
+                parts.append(str(quote))
+        except Exception:
+            pass
+        try:
+            for seg in event.get_messages() or []:
+                data = getattr(seg, "data", None)
+                if isinstance(data, dict):
+                    t = data.get("text") or data.get("content")
+                    if isinstance(t, str):
+                        parts.append(t)
+        except Exception:
+            pass
+        return " ".join(p for p in parts if p).lower()
+
+    def _match_groups(self, text: str) -> set[str]:
+        hit = set()
+        if not text:
+            return hit
+        for g in GROUPS:
+            for w in g["words"]:
+                if w.lower() in text:
+                    hit.add(g["name"])
+                    break
+        return hit
+
+    def _tools_of(self, groups: set[str]) -> set[str]:
+        out = set()
+        for g in GROUPS:
+            if g["name"] in groups:
+                out.update(g["tools"])
+        return out
+
+    @filter.on_llm_request(priority=-100)
+    async def route_tools(self, event: AstrMessageEvent, req: ProviderRequest):
+        try:
+            if not self._cfg("enabled", True):
+                return
+            toolset = getattr(req, "func_tool", None)
+            if toolset is None or not getattr(toolset, "tools", None):
+                return
+
+            text = self._text_of(event)
+            hit = self._match_groups(text)
+
+            # 后路：最近几轮碰过的组，继续挂着
+            carry: set[str] = set()
+            for s in self._recent_hits[-CARRY_OVER_ROUNDS:]:
+                carry |= s
+            hit |= carry
+            self._recent_hits.append(self._match_groups(text))
+            self._recent_hits = self._recent_hits[-CARRY_OVER_ROUNDS:]
+
+            keep_names = set(self._tools_of(hit))
+            keep_names.update(self._cfg("always_keep", DEFAULT_KEEP) or [])
+
+            # 很长的消息或者带「帮我改 / 跑一下」这种，多半是要干活，别省
+            if len(text) > 200 or re.search(r"插件|代码|脚本|部署|报错|日志|数据库", text):
+                keep_names.update(self._tools_of({g["name"] for g in GROUPS}))
+
+            # 只动「确定属于某个工具组」的那些。
+            # 像 send_message_to_user 这种框架自带的、或者别人的工具，
+            # 名字根本不在表里，一律原样留着，免得摘错了就发不出消息
+            known = set()
+            for g in GROUPS:
+                known.update(g["tools"])
+
+            before = len(toolset.tools)
+            kept, dropped = [], []
+            for t in toolset.tools:
+                if t.name not in known or t.name in keep_names:
+                    kept.append(t)
+                else:
+                    dropped.append(t.name)
+
+            if not dropped:
+                return
+
+            toolset.tools = kept
+            # 用 info 而不是 debug：日志级别是 INFO，debug 会被直接吞掉，
+            # 主人就看不到到底省没省。这条得能看见，不然又成了「只能信没法查」
+            logger.info(
+                "[tokens] 工具 %s → 挂 %s 个，摘 %s 个（%s）",
+                before, len(kept), len(dropped), ",".join(dropped[:8]),
+            )
+        except Exception as e:
+            # 这里绝不能把请求搞崩，出问题就当没发生过，工具照旧全挂
+            logger.warning(f"[tokens] 工具路由失败，本轮不省: {e}")
 
     def _directives(self) -> list:
         raw = self.store.get("owner_directives")
@@ -1763,6 +2196,11 @@ class AffectionPlugin(Star):
             logger.warning(f"[affection] 主动消息发不出去：{exc}")
             return False
 
+    async def _store(self, fn, *args, **kwargs):
+        """把阻塞操作丢到线程池。Store 现在读写都在内存，用不上了，
+        留着是给将来真会遇到慢 IO 的地方（比如落盘）用。"""
+        return await asyncio.to_thread(fn, *args, **kwargs)
+
     async def _proactive_tick(self, force: bool = False) -> dict:
         if not self.proactive_enabled() and not force:
             return {"ok": True, "sent": False, "reason": "主动关怀已关闭"}
@@ -1810,6 +2248,20 @@ class AffectionPlugin(Star):
             info["reason"] = "发送失败，检查一下平台连接"
         return info
 
+    async def _flush_loop(self):
+        """把内存里的改动定期落盘。跑在线程池里，不占事件循环。"""
+        await asyncio.sleep(5)
+        while True:
+            try:
+                n = await asyncio.to_thread(self.store.flush)
+                if n:
+                    logger.debug("[affection] 落盘 %s 条", n)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(f"[affection] 落盘失败，下一轮重试：{exc}")
+            await asyncio.sleep(8)
+
     async def _proactive_loop(self):
         await asyncio.sleep(30)
         while True:
@@ -1828,6 +2280,7 @@ class AffectionPlugin(Star):
     # ---------- WebUI ----------
     async def initialize(self):
         self._proactive_task = None
+        self._flush_task = asyncio.create_task(self._flush_loop())
         if self.proactive_enabled():
             try:
                 self._proactive_task = asyncio.create_task(self._proactive_loop())
@@ -1850,6 +2303,8 @@ class AffectionPlugin(Star):
             ("page/toggle", self.page_toggle, ["POST"], "开关作弊模式"),
             ("page/set", self.page_set, ["POST"], "修改数值"),
             ("page/mood", self.page_mood, ["POST"], "修改心情"),
+            ("page/directives", self.page_directives, ["GET"], "长期指令清单"),
+            ("page/directives/del", self.page_directives_del, ["POST"], "删除一条长期指令"),
             ("page/proactive", self.page_proactive, ["GET"], "主动关怀状态"),
             ("page/proactive/set", self.page_proactive_set, ["POST"], "主动关怀开关与立即发送"),
             ("page/modules", self.page_modules, ["GET"], "模块分区"),
@@ -1862,6 +2317,13 @@ class AffectionPlugin(Star):
         logger.info("[affection] WebUI 接口已注册")
 
     async def terminate(self):
+        try:
+            if getattr(self, "_flush_task", None):
+                self._flush_task.cancel()
+            await asyncio.to_thread(self.store.flush)
+            logger.info("[affection] 退出前落盘完成")
+        except Exception as exc:
+            logger.warning(f"[affection] 退出落盘失败：{exc}")
         task = getattr(self, "_proactive_task", None)
         if task:
             task.cancel()
@@ -1941,6 +2403,40 @@ class AffectionPlugin(Star):
                 for ts, kind, delta, note in hist
             ],
         }
+
+    async def page_directives(self):
+        """把生效中的长期指令原样吐出来，方便主人在面板上核对。
+
+        之前这些只活在我读到的提示里，面板上只显示「已记 N 条」，
+        主人根本看不到具体内容，也没法确认我到底有没有照着做。
+        """
+        items = []
+        for i, d in enumerate(self._directives(), 1):
+            at = float(d.get("at") or 0)
+            items.append({
+                "index": i,
+                "text": d.get("text", ""),
+                "at": datetime.fromtimestamp(at, CST).strftime("%m-%d %H:%M") if at else "",
+                "src": d.get("src", ""),
+            })
+        return {
+            "ok": True,
+            "count": len(items),
+            "max": self.DIRECTIVE_MAX,
+            "items": items,
+            "no_period": self._no_period(),
+        }
+
+    async def page_directives_del(self):
+        """删掉一条。主人说「这条不要了」的时候用。"""
+        data = await self._json_body()
+        idx = int(data.get("index") or 0)
+        items = self._directives()
+        if not (1 <= idx <= len(items)):
+            return {"ok": False, "msg": "序号不对"}
+        gone = items.pop(idx - 1)
+        self._save_directives(items)
+        return {"ok": True, "msg": f"已删掉：{gone.get('text', '')[:20]}", "count": len(items)}
 
     async def page_proactive(self):
         plan = self.proactive_plan()
